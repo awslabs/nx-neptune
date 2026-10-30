@@ -29,6 +29,8 @@ from ..instance_management import (
     delete_na_instance,
     export_csv_to_s3,
     import_csv_from_s3,
+    reset_graph,
+    stop_na_instance,
 )
 from ..na_graph import NeptuneGraph, get_config, set_config_graph_id
 
@@ -367,8 +369,12 @@ async def _execute_teardown_routines_on_graph(
             raise Exception("Not implemented yet (workflow: save_snapshot)")
 
         if neptune_config.reset_graph:
-            logger.debug("Reset graph")
-            raise Exception("Not implemented yet (workflow: reset_graph)")
+            logger.debug(f"Reset graph {neptune_config.graph_id}")
+            await reset_graph(neptune_config.graph_id)
+
+        if neptune_config.stop_instance:
+            logger.debug(f"Stop instance {neptune_config.graph_id}")
+            await stop_na_instance(neptune_config.graph_id)
 
         if neptune_config.destroy_instance:
             logger.debug(f"Destroy instance {neptune_config.graph_id}")
