@@ -1,4 +1,5 @@
 import { render, screen } from "@testing-library/react";
+import { MemoryRouter } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("../api", () => ({
@@ -7,6 +8,7 @@ vi.mock("../api", () => ({
 }));
 
 import { graphActions, metadata } from "../api";
+import { AssistantProvider } from "../assistant/context";
 import { Graphs } from "./Graphs";
 
 // A summary call goes to the graph itself and wakes a graph session (billable),
@@ -42,7 +44,13 @@ describe("Graphs summaries", () => {
       graphs: [{ id: "g-1", name: "nxp-demo", status: "AVAILABLE", graph_type }],
     });
 
-    render(<Graphs />);
+    render(
+      <MemoryRouter>
+        <AssistantProvider>
+          <Graphs />
+        </AssistantProvider>
+      </MemoryRouter>,
+    );
     await screen.findByText("nxp-demo");
 
     expect(metadata.graphSummary).toHaveBeenCalledTimes(calls);
@@ -64,7 +72,13 @@ describe("Graphs summaries", () => {
       ],
     });
 
-    render(<Graphs />);
+    render(
+      <MemoryRouter>
+        <AssistantProvider>
+          <Graphs />
+        </AssistantProvider>
+      </MemoryRouter>,
+    );
     await screen.findByText("nxp-tiny");
 
     expect(metadata.graphSummary).toHaveBeenCalledTimes(1);
