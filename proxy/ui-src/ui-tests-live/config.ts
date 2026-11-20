@@ -38,6 +38,11 @@ export function loadLiveEnv(): void {
   process.loadEnvFile(file);
 }
 
+/** Accept "my-bucket", "s3://my-bucket" and "s3://my-bucket/": the tests need the bare name. */
+function bareBucket(raw: string | undefined): string | undefined {
+  return raw?.trim().replace(/^s3:\/\//, "").replace(/\/+$/, "") || undefined;
+}
+
 export interface ImportConfig {
   bucket: string;
   catalog: string;
@@ -49,8 +54,7 @@ export interface ImportConfig {
 /** Settings for the import test cases, or the names of the keys that are missing. */
 export function importConfig(): { config?: ImportConfig; missing: string[] } {
   const missing: string[] = [];
-  // Accept "my-bucket", "s3://my-bucket" and "s3://my-bucket/": the tests need the bare name.
-  const bucket = process.env.E2E_S3_BUCKET?.trim().replace(/^s3:\/\//, "").replace(/\/+$/, "");
+  const bucket = bareBucket(process.env.E2E_S3_BUCKET);
   const database = process.env.E2E_DATABASE?.trim();
   if (!bucket) missing.push("E2E_S3_BUCKET");
   if (!database) missing.push("E2E_DATABASE");
@@ -69,5 +73,68 @@ export function importConfig(): { config?: ImportConfig; missing: string[] } {
       nodeQuery: nodeQuery!,
       edgeQuery,
     },
+  };
+}
+
+/** Whether the AI assistant test cases are switched on. They call Bedrock, so they are opt-in. */
+export function assistantEnabled(): boolean {
+  return process.env.E2E_ASSISTANT === "1";
+}
+
+export interface AssistantConfig {
+  bucket: string;
+  catalog: string;
+  database: string;
+  /** Builds the graph for the live-graph test cases. They skip without it; the others do not need it. */
+  nodeQuery?: string;
+  edgeQuery?: string;
+}
+
+/**
+ * Settings for the AI assistant test cases, or the names of the keys that are missing. They have
+ * their own keys (E2E_ASSISTANT_*) and share none with the import test cases, so they can use a
+ * different database and bucket.
+ */
+export function assistantConfig(): { config?: AssistantConfig; missing: string[] } {
+  const missing: string[] = [];
+  const bucket = bareBucket(process.env.E2E_ASSISTANT_S3_BUCKET);
+  const database = process.env.E2E_ASSISTANT_DATABASE?.trim();
+  if (!bucket) missing.push("E2E_ASSISTANT_S3_BUCKET");
+  if (!database) missing.push("E2E_ASSISTANT_DATABASE");
+  if (missing.length) return { missing };
+  return {
+    missing,
+    config: {
+      bucket: bucket!,
+      catalog: process.env.E2E_ASSISTANT_CATALOG?.trim() || "AwsDataCatalog",
+      database: database!,
+      nodeQuery: process.env.E2E_ASSISTANT_NODE_QUERY?.trim() || undefined,
+      edgeQuery: process.env.E2E_ASSISTANT_EDGE_QUERY?.trim() || undefined,
+    },
+  };
+}
+
+/**
+ * Recording settings for the live tests, off unless asked for: screenshots and videos show
+ * resource names, so they are written (to test-results/, which is gitignored) only on request.
+ *   E2E_SCREENSHOTS = on | only-on-failure
+ *   E2E_VIDEO       = on | retain-on-failure
+ * Any other non-empty value fails the run, so a typo does not silently record nothing.
+ */
+export function recording(): {
+  screenshot: "off" | "on" | "only-on-failure";
+  video: "off" | "on" | "retain-on-failure";
+} {
+  const pick = <T extends string>(key: string, allowed: readonly T[]): "off" | T => {
+    const raw = process.env[key]?.trim();
+    if (!raw || raw === "off") return "off";
+    if (!(allowed as readonly string[]).includes(raw)) {
+      throw new Error(`${key} must be one of: off, ${allowed.join(", ")} (got "${raw}")`);
+    }
+    return raw as T;
+  };
+  return {
+    screenshot: pick("E2E_SCREENSHOTS", ["on", "only-on-failure"] as const),
+    video: pick("E2E_VIDEO", ["on", "retain-on-failure"] as const),
   };
 }

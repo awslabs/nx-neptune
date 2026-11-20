@@ -3,7 +3,7 @@ import { randomBytes } from "node:crypto";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { GRAPH_PREFIX, importConfig, livePort, loadLiveEnv } from "./config";
+import { GRAPH_PREFIX, assistantConfig, assistantEnabled, importConfig, livePort, loadLiveEnv, recording } from "./config";
 
 // Starts a real proxy for the live tests and removes the graphs they leave behind.
 //  - The proxy listens on 127.0.0.1:E2E_PORT (18080 by default, not 8080) and uses a temporary database,
@@ -26,10 +26,34 @@ async function api(origin: string, token: string, method: string, apiPath: strin
 
 export default async function globalSetup() {
   loadLiveEnv();
-  const { missing } = importConfig();
-  if (missing.length) {
-    console.log(`Live tests are skipped, so no proxy is started. Missing: ${missing.join(", ")}`);
+  const { screenshot, video } = recording();
+  if (screenshot !== "off" || video !== "off") {
+    console.log(
+      `Recording is on (screenshots: ${screenshot}, video: ${video}). The files go to test-results/ and ` +
+        "show your resource names: keep them local and delete them when you are done.",
+    );
+  }
+  // Start the proxy when at least one test case can run: the import cases, or the AI assistant
+  // cases when they are switched on. Each case has its own keys.
+  const importMissing = importConfig().missing;
+  const assistant = assistantEnabled() ? assistantConfig() : undefined;
+  const assistantMissing = assistant?.missing;
+  const runnable = importMissing.length === 0 || assistantMissing?.length === 0;
+  // Say why each test case is skipped. Playwright's list reporter does not print skip reasons.
+  // Only key names are printed, never their values.
+  const missingFor = (label: string, keys: string[]) => (keys.length ? `${label}: ${keys.join(", ")}` : "");
+  const reasons = [
+    missingFor("import tests", importMissing),
+    missingFor("AI assistant tests", assistantMissing ?? []),
+  ].filter(Boolean);
+  if (!runnable) {
+    console.log(`Live tests are skipped, so no proxy is started. Missing for the ${reasons.join("; for the ")}`);
     return;
+  }
+  if (!assistant) console.log("AI assistant tests are skipped: set E2E_ASSISTANT=1, or run `make ui-browser-live-ai`");
+  for (const reason of reasons) console.log(`Skipped, missing for the ${reason}`);
+  if (assistant?.config && !assistant.config.nodeQuery) {
+    console.log("Skipped, missing for the AI assistant live-graph tests (E, F): E2E_ASSISTANT_NODE_QUERY");
   }
 
   const port = livePort();
