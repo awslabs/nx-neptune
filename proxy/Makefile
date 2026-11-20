@@ -1,4 +1,4 @@
-.PHONY: dev install test build run stop clean ui ui-test ui-browser ui-browser-live ui-browser-live-headed relock
+.PHONY: dev install test build run stop clean ui ui-test ui-browser ui-browser-live ui-browser-live-headed ui-browser-live-ai relock
 
 SHELL := /bin/bash
 
@@ -25,6 +25,10 @@ ui-browser-live:  ## Run live browser tests against real AWS (creates and delete
 
 ui-browser-live-headed: ## Same, with a visible browser window so you can watch each click.
 	$(UI_LIVE) --headed $(ARGS)
+
+ui-browser-live-ai: export E2E_ASSISTANT = 1
+ui-browser-live-ai:  ## Run only the live AI assistant tests (calls Bedrock; one test creates a graph). See ui-src/README.md.
+	$(UI_LIVE) assistant-journey $(ARGS)
 
 relock:           ## Rebuild the ui-src lockfile and print a clean version diff.
 	@cd ui-src && jq -r '.packages | to_entries[] | select(.key != "") | "\(.key | sub("^node_modules/";""))@\(.value.version)"' package-lock.json 2>/dev/null | sort > /tmp/npm-before.txt || true

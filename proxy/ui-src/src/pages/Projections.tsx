@@ -7,6 +7,7 @@ import {
   graphActionBlockedReason,
   isTransientStatus,
 } from "../util/blocked";
+import { usePageBridge } from "../assistant/context";
 import { X, ExternalLink, Trash2, Square, Play, AlertTriangle, ChevronRight, ChevronDown, Download } from "lucide-react";
 import { useNavigate } from "react-router";
 
@@ -122,6 +123,7 @@ export function Projections() {
 
   async function performGraphAction(graphId: string, action: string, graphName: string) {
     if (action === "stop" && !confirm(`Stop graph ${graphName}? It will become unavailable until restarted.`)) return;
+    if (action === "delete" && !confirm(`Delete graph ${graphName}? This cannot be undone.`)) return;
     try {
       await graphActions.perform(graphId, action);
       load();
@@ -157,6 +159,26 @@ export function Projections() {
     setAlerts(prev => prev.filter(a => a.graphId !== graphId));
     graphActions.dismissInflight(graphId).catch(() => {});
   }
+
+  // Expose this project's graphs to the assistant as per-graph Stop/Delete
+  // Instance targets. performGraphAction owns confirmation + refresh. Jumps use
+  // the project currently filtered in the URL.
+  usePageBridge({
+    page: "projections",
+    graphTargets: allFiltered
+      .filter(s => s.status !== "archived" && s.graph_id)
+      .map(s => ({
+        id: s.graph_id!,
+        name: s.graph_name || s.graph_id!,
+        status: graphStatuses.get(s.graph_id!) ?? "",
+        actions: actionStates[s.graph_id!]?.actions ?? [],
+      })),
+    runGraphAction: (id, action) => {
+      const t = allFiltered.find(s => s.graph_id === id);
+      return performGraphAction(id, action, t?.graph_name || id);
+    },
+    jumpContext: { projectId: filterProjectId },
+  });
 
   // Poll every 30s when any graph is in a transient state
   const hasTransient = [...graphStatuses.values()].some(s =>
@@ -509,9 +531,15 @@ export function Projections() {
               </div>
             )}
           </div>
-          <Button variant="secondary" className="w-full" onClick={() => navigate(`/import?projection=${selected.id}`)}>
-            Open in Import
-          </Button>
+          {selected.status === "complete" ? (
+            <Button variant="secondary" className="w-full" onClick={() => navigate(`/details?projection=${selected.id}`)}>
+              Open Details
+            </Button>
+          ) : (
+            <Button variant="secondary" className="w-full" onClick={() => navigate(`/import?projection=${selected.id}`)}>
+              Open in Import
+            </Button>
+          )}
           {selected.graph_id && selected.status !== "archived" && (
             <>
               <Button variant="ghost" className="w-full" onClick={() => {
