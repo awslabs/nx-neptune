@@ -24,6 +24,14 @@ from nx_neptune_proxy.routers.schemas import (
     TablesResponse,
 )
 from nx_neptune_proxy.utils import paginate_aws
+from nx_neptune_proxy.utils.aws_responses import (
+    bucket_names,
+    catalog_summaries,
+    database_names,
+    graph_summary,
+    table_columns,
+    table_names,
+)
 from nx_neptune_proxy.utils.aws_helper import (
     assert_managed_graph,
     get_graph_or_exception,
@@ -66,6 +74,8 @@ def get_config():
         "graph_prefix": settings.graph_prefix,
         "session_memory_sizes": sorted(_SESSION_MEMORY_SIZES),
         "memory_sizes": sorted(_MEMORY_SIZES),
+        "bedrock_model": settings.bedrock_model,
+        "bedrock_region": settings.bedrock_region or "",
     }
 
 
@@ -84,7 +94,7 @@ def list_athena_catalogs():
     factory = ClientFactory()
     items = paginate_aws(factory.athena().list_data_catalogs, "DataCatalogsSummary")
     catalogs = [
-        {"name": c["CatalogName"], "status": c.get("Status", "")} for c in items
+        {"name": c["name"], "status": c["status"]} for c in catalog_summaries(items)
     ]
     seen = {c["name"] for c in catalogs}
     try:
@@ -117,7 +127,7 @@ def list_athena_databases(
     logger.info("Fetching Athena databases for catalog=%s", catalog)
     client = ClientFactory().athena()
     items = paginate_aws(client.list_databases, "DatabaseList", CatalogName=catalog)
-    databases = [db["Name"] for db in items]
+    databases = database_names(items)
     _databases_cache.set(catalog, databases)
     return {"databases": databases}
 
@@ -146,7 +156,7 @@ def list_athena_tables(
         CatalogName=catalog,
         DatabaseName=database,
     )
-    tables = [t["Name"] for t in items]
+    tables = table_names(items)
     _tables_cache.set(key, tables)
     return {"tables": tables}
 
@@ -166,8 +176,7 @@ def list_athena_columns(
     resp = client.get_table_metadata(
         CatalogName=catalog, DatabaseName=database, TableName=table
     )
-    columns = resp["TableMetadata"].get("Columns", [])
-    return {"columns": [{"name": c["Name"], "type": c["Type"]} for c in columns]}
+    return {"columns": table_columns(resp)}
 
 
 @router.get("/s3/buckets", summary="List S3 buckets", response_model=BucketsResponse)
@@ -175,16 +184,18 @@ def list_s3_buckets():
     """List S3 buckets in the configured region"""
     filter_region = get_settings().region
     if not filter_region:
-        return {"buckets": []}
+        raise HTTPException(
+            status_code=400,
+            detail="AWS region is not configured, so S3 buckets cannot be "
+            "listed. Set AWS_REGION (or AWS_DEFAULT_REGION) and restart the "
+            "proxy.",
+        )
     cached = _buckets_cache.get(filter_region)
     if cached is not None:
         return {"buckets": cached}
     logger.info("Fetching S3 buckets for region=%s", filter_region)
     client = ClientFactory().s3()
-    buckets = [
-        b["Name"]
-        for b in client.list_buckets(BucketRegion=filter_region).get("Buckets", [])
-    ]
+    buckets = bucket_names(client.list_buckets(BucketRegion=filter_region))
     _buckets_cache.set(filter_region, buckets)
     return {"buckets": buckets}
 
@@ -235,7 +246,7 @@ def get_graph_summary(graph_id: str):
     """Get node and edge counts for a Neptune Analytics graph"""
     client = ClientFactory().neptune()
     resp = client.get_graph_summary(graphIdentifier=graph_id, mode="BASIC")
-    s = resp.get("graphSummary", {})
+    s = graph_summary(resp)
     return {
         "numNodes": s.get("numNodes", 0),
         "numEdges": s.get("numEdges", 0),
