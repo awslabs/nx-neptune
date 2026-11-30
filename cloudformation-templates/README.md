@@ -2,6 +2,11 @@
 
 This template creates a Neptune Analytics graph and a SageMaker notebook instance with `nx_neptune` pre-installed, environment variables pre-configured, and S3 import/export support.
 
+> **Caution: for demonstration only. Deploy into an isolated AWS account.**
+> This template is a demo environment, not a production deployment. Deploy it only into a dedicated, isolated AWS account (for example a sandbox account) that holds no other Neptune Analytics graphs, snapshots or data you need to protect.
+>
+> The notebook's IAM role is scoped to the account and region, not to the stack. Code running in the notebook can therefore read, export, snapshot, reset and delete other Neptune Analytics graphs and snapshots in the same account and region.
+
 ## What it creates
 
 - **Neptune Analytics graph** with configurable provisioned memory

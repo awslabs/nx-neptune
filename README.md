@@ -238,6 +238,8 @@ You can set `BACKEND=False` to run the test suite using NetworkX without nx-nept
 
 A CloudFormation template is provided to deploy a complete Neptune Analytics + SageMaker notebook environment with a single command. The stack creates a Neptune Analytics graph, a SageMaker notebook instance with `nx_neptune` pre-installed, an S3 staging bucket with KMS encryption, and all required IAM permissions.
 
+> **Caution:** the stack is for demonstration only. Deploy it into a dedicated, isolated AWS account. Its notebook role can act on every Neptune Analytics graph and snapshot in the account and region, not just the stack's own. See [cloudformation-templates/README.md](https://github.com/awslabs/nx-neptune/blob/main/cloudformation-templates/README.md).
+
 ### Quick deploy
 
 By default, the stack installs `nx_neptune` from PyPI:
