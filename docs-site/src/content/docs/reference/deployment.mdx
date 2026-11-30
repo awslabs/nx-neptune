@@ -6,6 +6,12 @@ import { Aside, Steps } from '@astrojs/starlight/components';
 
 A CloudFormation template deploys a complete Neptune Analytics + SageMaker notebook environment with a single command.
 
+<Aside type="caution" title="For demonstration only: deploy into an isolated AWS account">
+This template is a demo environment, not a production deployment. Deploy it only into a dedicated, isolated AWS account (for example a sandbox account) that holds no other Neptune Analytics graphs, snapshots or data you need to protect.
+
+The notebook's IAM role is scoped to the account and region, not to the stack. Code running in the notebook can therefore read, export, snapshot, reset and delete other Neptune Analytics graphs and snapshots in the same account and region.
+</Aside>
+
 ## What it creates
 
 - **Neptune Analytics graph** with configurable provisioned memory
