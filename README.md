@@ -234,6 +234,24 @@ make integ-test
 
 You can set `BACKEND=False` to run the test suite using NetworkX without nx-neptune as the backend. 
 
+### Running a notebook as a test
+
+`make nb-test` runs one notebook top to bottom in a real Jupyter kernel with [papermill](https://papermill.readthedocs.io/),
+so top-level `await` and the running event loop behave as they do in Jupyter. It uses real AWS resources and costs money:
+
+```bash
+make nb-test                                            # default: session_manager_comprehensive_demo
+make nb-test NB=notebooks/bfs_demo.ipynb                # another notebook
+make nb-test ARGS="--keep"                              # keep the executed copy (it holds the cell output)
+```
+
+Before it starts, the runner prints the number of graphs in the account and region and asks to continue (`--yes` skips
+the question). Afterwards it lists any graph that was created during the run and is still there. It never deletes graphs itself.
+The notebook passes when no cell raises, so a cell that catches its own errors will not fail the run.
+
+Optional settings (for example S3 paths) are read from the file named by `NB_ENV_FILE`. Keep that file outside the repository;
+see `integ_test/notebooks/.env.example`.
+
 ## CloudFormation Deployment
 
 A CloudFormation template is provided to deploy a complete Neptune Analytics + SageMaker notebook environment with a single command. The stack creates a Neptune Analytics graph, a SageMaker notebook instance with `nx_neptune` pre-installed, an S3 staging bucket with KMS encryption, and all required IAM permissions.
