@@ -65,7 +65,8 @@
         "PublicConnectivity": { "Ref": "PublicConnectivity" },
         "Tags": [
           { "Key": "Name", "Value": { "Fn::Sub": "${ApplicationId}-graph" } },
-          { "Key": "Stack", "Value": { "Fn::Sub": "${AWS::Region}-${AWS::StackName}" } }
+          { "Key": "Stack", "Value": { "Fn::Sub": "${AWS::Region}-${AWS::StackName}" } },
+          { "Key": "agent", "Value": "nx-neptune" }
         ]
       }
     },
