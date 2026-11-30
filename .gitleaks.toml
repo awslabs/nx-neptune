@@ -1,0 +1,35 @@
+# Secret-scanning configuration for `make secret-scan` and the Security workflow.
+#
+# The default ruleset is the whole point of using gitleaks, so it is extended
+# rather than replaced: every rule gitleaks ships stays on, and this file only
+# records the exceptions, with the reason each one is an exception.
+#
+# BEFORE ADDING AN ALLOWLIST ENTRY, check whether the string can simply be
+# removed instead. A recorded AWS response id in a test fixture is better
+# replaced with a placeholder than excused here — that is how the one existing
+# finding in this repository was handled. An allowlist is for a class of string
+# that is genuinely not a secret and will keep recurring.
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = """
+AWS response-metadata trace identifiers in recorded fixtures.
+
+A boto3 response carries `x-amz-apigw-id`, `x-amzn-trace-id` and
+`x-amzn-requestid`. They are high-entropy enough to trip the generic-api-key
+rule and they are NOT credentials: they identify one request for support and
+tracing, grant nothing, and are already visible to anyone who makes a call.
+Tests that mock an AWS client reproduce whole response envelopes, so this would
+otherwise recur on every new fixture.
+
+Scoped to the header NAMES rather than to a path, so a real credential sitting
+in the same file is still reported.
+"""
+regexTarget = "line"
+regexes = [
+  '''(?i)"x-amz-apigw-id"\s*:''',
+  '''(?i)"x-amzn-trace-id"\s*:''',
+  '''(?i)"x-amzn-requestid"\s*:''',
+]
