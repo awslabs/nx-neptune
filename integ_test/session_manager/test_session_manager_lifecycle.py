@@ -82,9 +82,6 @@ class TestContextManagerCleanup:
             graph_id = graph.graph_id
             resource_tracker.register_graph(graph_id)
 
-        # __exit__ calls destroy_all_graphs() — need to await it
-        event_loop.run_until_complete(sm.destroy_all_graphs())
-
         # Verify graph is gone or deleting
         na_client = boto3.client("neptune-graph")
         try:
