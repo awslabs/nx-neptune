@@ -78,7 +78,7 @@ If you haven't used nx-neptune before, a graph session is the fastest way to see
 2. **Export short-lived AWS credentials and a region**, then start the proxy:
 
    ```bash
-   export AWS_DEFAULT_REGION=us-west-2
+   export AWS_DEFAULT_REGION=us-east-1
    make dev
    ```
 
