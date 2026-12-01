@@ -236,14 +236,19 @@ You can set `BACKEND=False` to run the test suite using NetworkX without nx-nept
 
 ### Running a notebook as a test
 
-`make nb-test` runs one notebook top to bottom in a real Jupyter kernel with [papermill](https://papermill.readthedocs.io/),
+`make nb-test` runs notebooks top to bottom in a real Jupyter kernel with [papermill](https://papermill.readthedocs.io/),
 so top-level `await` and the running event loop behave as they do in Jupyter. It uses real AWS resources and costs money:
 
 ```bash
-make nb-test                                            # default: session_manager_comprehensive_demo
-make nb-test NB=notebooks/bfs_demo.ipynb                # another notebook
-make nb-test ARGS="--keep"                              # keep the executed copy (it holds the cell output)
+make nb-test                                            # default: the queues in notebook_test/queues.toml
+make nb-test QUEUES=path/to/other.toml                  # another queue file
+make nb-test NB=notebooks/bfs_demo.ipynb                # one notebook
+make nb-test ARGS="--keep"                              # keep the executed copies (they hold the cell output)
 ```
+
+A queue file lists named queues. Notebooks in one queue run one after another, and the queues run at the same time,
+so put notebooks that use the same graph in the same queue. Each output line starts with its queue name, a failure
+stops only its own queue, and the run ends with a pass/fail line per notebook. See `notebook_test/queues.toml`.
 
 The runner creates no graphs. If the notebook needs an existing graph, set `NETWORKX_GRAPH_ID` (in your shell or the
 settings file below). The notebook passes when no cell raises, so a cell that catches its own errors will not fail the run.

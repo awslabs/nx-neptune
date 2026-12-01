@@ -13,15 +13,24 @@ Settings: optional ``KEY=value`` lines in the file named by ``NB_ENV_FILE`` (no 
 A non-empty value already in the shell wins, and empty values are ignored. AWS credentials
 and the region come from the shell.
 
-Exit codes: 0 passed, 1 failed, 2 not run, 130 interrupted.
+Queues: with ``--queues FILE`` the runner reads named queues from a TOML file. The
+notebooks in one queue run one after another, and the queues run at the same time. Put
+notebooks that use the same graph in the same queue. A failure stops its own queue only.
+Notebook paths are relative to the current directory. Example: notebook_test/queues.toml.
+
+Exit codes: 0 passed, 1 failed, 2 not run, 130 interrupted. With queues, 0 means every
+notebook passed.
 """
 
 import argparse
 import logging
 import os
 import shutil
+import subprocess
 import sys
 import tempfile
+import threading
+import tomllib
 from pathlib import Path
 
 import papermill as pm
@@ -92,9 +101,98 @@ def run_notebook(source, cell_timeout, keep):
     return 0
 
 
+def load_queues(path):
+    """Return ``{queue name: [notebook Path]}`` from a TOML file. Raises ``ValueError`` on a bad file."""
+    try:
+        data = tomllib.loads(Path(path).read_text())
+    except FileNotFoundError:
+        raise ValueError(f"Queue file not found: {path}") from None
+    except tomllib.TOMLDecodeError as exc:
+        raise ValueError(f"Queue file {path} is not valid TOML: {exc}") from None
+    tables = data.get("queues")
+    if not isinstance(tables, dict) or not tables:
+        raise ValueError(f"{path} has no [queues.<name>] tables")
+    queues, seen = {}, {}
+    for name, table in tables.items():
+        notebooks = table.get("notebooks") if isinstance(table, dict) else None
+        if not notebooks or not isinstance(notebooks, list) or not all(isinstance(n, str) for n in notebooks):
+            raise ValueError(f"Queue {name!r} needs a non-empty list: notebooks = [...]")
+        for nb in notebooks:
+            if not Path(nb).is_file():
+                raise ValueError(f"Queue {name!r}: notebook not found: {nb}")
+            if nb in seen:
+                raise ValueError(f"{nb} is in both queue {seen[nb]!r} and queue {name!r}")
+            seen[nb] = name
+        queues[name] = [Path(nb) for nb in notebooks]
+    return queues
+
+
+def _run_queue(name, notebooks, child_args, results, procs, lock, stop):
+    """Run one queue's notebooks in order, each in its own runner process, prefixing output."""
+    for i, nb in enumerate(notebooks):
+        with lock:
+            if stop.is_set():
+                return
+            proc = subprocess.Popen(
+                [sys.executable, str(Path(__file__).resolve()), str(nb), *child_args],
+                stdout=subprocess.PIPE,
+                stderr=subprocess.STDOUT,
+                text=True,
+                env={**os.environ, "PYTHONUNBUFFERED": "1"},
+            )
+            procs.append(proc)
+        for line in proc.stdout:
+            with lock:
+                print(f"[{name}] {line}", end="", flush=True)
+        code = proc.wait()
+        results[(name, nb)] = {0: "passed", EXIT_INTERRUPTED: "interrupted"}.get(code, "failed")
+        if code != 0:
+            return
+
+
+def run_queues(queues, cell_timeout, keep):
+    """Run every queue at the same time. Returns an exit code."""
+    child_args = ["--cell-timeout", str(cell_timeout)] + (["--keep"] if keep else [])
+    results = {(name, nb): "not run" for name, nbs in queues.items() for nb in nbs}
+    procs, lock, stop = [], threading.Lock(), threading.Event()
+    threads = [
+        threading.Thread(
+            target=_run_queue,
+            args=(name, nbs, child_args, results, procs, lock, stop),
+            name=name,
+            daemon=True,
+        )
+        for name, nbs in queues.items()
+    ]
+    for thread in threads:
+        thread.start()
+    interrupted = False
+    try:
+        for thread in threads:
+            while thread.is_alive():
+                thread.join(0.5)
+    except KeyboardInterrupt:
+        interrupted = True
+        with lock:
+            stop.set()
+            for proc in procs:
+                if proc.poll() is None:
+                    proc.terminate()
+        for thread in threads:
+            thread.join(10)
+
+    print("\nSummary:")
+    for (name, nb), status in results.items():
+        print(f"  [{name}] {nb}  {status}")
+    if interrupted:
+        return EXIT_INTERRUPTED
+    return 0 if all(status == "passed" for status in results.values()) else EXIT_FAILED
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    parser.add_argument("notebook", type=Path, help="path to the .ipynb file")
+    parser.add_argument("notebook", type=Path, nargs="?", help="path to the .ipynb file")
+    parser.add_argument("--queues", type=Path, help="TOML file of queues to run instead of one notebook")
     parser.add_argument(
         "--cell-timeout",
         type=int,
@@ -113,13 +211,24 @@ def main(argv=None):
     pm_log.setLevel(logging.INFO)
     pm_log.propagate = False
 
-    if not args.notebook.is_file():
-        print(f"Notebook not found: {args.notebook}", file=sys.stderr)
+    if (args.notebook is None) == (args.queues is None):
+        parser.print_usage(sys.stderr)
+        print("Give either one notebook or --queues FILE.", file=sys.stderr)
         return EXIT_NOT_RUN
     try:
         load_settings(os.environ.get("NB_ENV_FILE"))
     except FileNotFoundError as exc:
         print(exc, file=sys.stderr)
+        return EXIT_NOT_RUN
+    if args.queues is not None:
+        try:
+            queues = load_queues(args.queues)
+        except ValueError as exc:
+            print(exc, file=sys.stderr)
+            return EXIT_NOT_RUN
+        return run_queues(queues, args.cell_timeout, args.keep)
+    if not args.notebook.is_file():
+        print(f"Notebook not found: {args.notebook}", file=sys.stderr)
         return EXIT_NOT_RUN
 
     return run_notebook(args.notebook, args.cell_timeout, args.keep)

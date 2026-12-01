@@ -114,17 +114,19 @@ integ-test-graph-session: ## Run the graph session (4/8 s-NCU) integration test 
 	NETWORKX_PUBLIC_CONNECTIVITY=true NETWORKX_DELETION_PROTECTION=false \
 	$(ENV_PREFIX)pytest -v -l --tb=short --maxfail=1 integ_test/session_manager/test_graph_session_import.py
 
-# Run one notebook top to bottom in a real kernel, against real AWS. Set NETWORKX_GRAPH_ID
-# yourself if the notebook needs an existing graph.
-# Pick the notebook with NB and pass extra options with ARGS, e.g.
+# Run notebooks top to bottom in a real kernel, against real AWS. By default this runs the
+# queues in QUEUES: notebooks in one queue run one after another, and the queues run at the
+# same time. Set NB to run one notebook instead. Set NETWORKX_GRAPH_ID yourself if a notebook
+# needs an existing graph. Pass extra options with ARGS, e.g.
 #   make nb-test NB=notebooks/bfs_demo.ipynb ARGS=--keep
 # Optional settings come from the file named by NB_ENV_FILE (see notebook_test/.env.example).
-NB ?= notebooks/bfs_demo.ipynb
+QUEUES ?= notebook_test/queues.toml
+NB ?=
 
 .PHONY: nb-test
-nb-test:          ## Run a notebook (NB=...) in a real kernel against real AWS.
+nb-test:          ## Run the notebook queues (QUEUES=...), or one notebook (NB=...), against real AWS.
 	NETWORKX_PUBLIC_CONNECTIVITY=true NETWORKX_DELETION_PROTECTION=false \
-	$(ENV_PREFIX)python notebook_test/run_notebook.py $(NB) $(ARGS)
+	$(ENV_PREFIX)python notebook_test/run_notebook.py $(if $(NB),$(NB),--queues $(QUEUES)) $(ARGS)
 
 # CloudFormation demo stack. Override on the command line,
 # e.g. make cfn-deploy CFN_REGION=us-east-1 CFN_STACK_NAME=my-stack
