@@ -17,6 +17,34 @@ from nx_neptune import NETWORKX_GRAPH_ID
 logger = logging.getLogger(__name__)
 
 
+# Parallel runs (pytest-xdist, `make integ-test`).
+#
+# Every test that reads or writes the one shared graph (NETWORKX_GRAPH_ID) joins the
+# "shared-graph" group. With `--dist loadgroup` the whole group runs on one worker, one test
+# after the other, because those tests clear and reload that graph. Tests outside the group
+# create their own graphs (unique names) and can run on any worker.
+#
+# A test joins the group when it lives under graph_operations/ (all of those use the shared
+# graph) or uses one of the fixtures below. Any other test that touches the shared graph needs
+# `pytestmark = pytest.mark.xdist_group("shared-graph")`.
+SHARED_GRAPH_GROUP = "shared-graph"
+_SHARED_GRAPH_DIR = "graph_operations"
+_SHARED_GRAPH_FIXTURES = frozenset({"neptune_graph", "seeded_graph", "air_route_graph"})
+
+
+# tryfirst: xdist reads the xdist_group marks in its own early hook, so ours must run before it.
+@pytest.hookimpl(tryfirst=True)
+def pytest_collection_modifyitems(items):
+    for item in items:
+        if item.get_closest_marker("xdist_group"):
+            continue
+        if (
+            _SHARED_GRAPH_DIR in item.path.parts
+            or _SHARED_GRAPH_FIXTURES.intersection(item.fixturenames)
+        ):
+            item.add_marker(pytest.mark.xdist_group(SHARED_GRAPH_GROUP))
+
+
 @pytest.fixture(scope="module", autouse=True)
 def _require_graph_id():
     if not NETWORKX_GRAPH_ID:
