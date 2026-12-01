@@ -245,12 +245,11 @@ make nb-test NB=notebooks/bfs_demo.ipynb                # another notebook
 make nb-test ARGS="--keep"                              # keep the executed copy (it holds the cell output)
 ```
 
-Before it starts, the runner prints the number of graphs in the account and region and asks to continue (`--yes` skips
-the question). Afterwards it lists any graph that was created during the run and is still there. It never deletes graphs itself.
-The notebook passes when no cell raises, so a cell that catches its own errors will not fail the run.
+The runner creates no graphs. If the notebook needs an existing graph, set `NETWORKX_GRAPH_ID` (in your shell or the
+settings file below). The notebook passes when no cell raises, so a cell that catches its own errors will not fail the run.
 
 Optional settings (for example S3 paths) are read from the file named by `NB_ENV_FILE`. Keep that file outside the repository;
-see `integ_test/notebooks/.env.example`.
+see `notebook_test/.env.example`.
 
 ## CloudFormation Deployment
 

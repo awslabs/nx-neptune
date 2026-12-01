@@ -6,29 +6,25 @@ A real kernel gives the notebook the same event loop it has in Jupyter, so top-l
 ``await`` and ``async with`` behave as they do for a user. The notebook passes when no
 cell raises. A cell that catches its own errors does not fail the run.
 
-WARNING: notebooks create and delete real, billable Neptune Analytics graphs.
-
-Before it starts, the runner shows how many graphs the account has in the region and asks
-to continue. When the run ends it lists graphs that appeared during the run and are still
-there. It never deletes anything.
+The runner creates no graphs. A notebook that needs an existing graph reads
+NETWORKX_GRAPH_ID from the environment, like any other setting.
 
 Settings: optional ``KEY=value`` lines in the file named by ``NB_ENV_FILE`` (no searching).
 A non-empty value already in the shell wins, and empty values are ignored. AWS credentials
 and the region come from the shell.
 
-Exit codes: 0 passed, 1 failed or left graphs behind, 2 not run.
+Exit codes: 0 passed, 1 failed, 2 not run, 130 interrupted.
 """
 
 import argparse
+import logging
 import os
 import shutil
 import sys
 import tempfile
 from pathlib import Path
 
-import boto3
 import papermill as pm
-from botocore.exceptions import BotoCoreError, ClientError
 
 EXIT_FAILED = 1
 EXIT_NOT_RUN = 2
@@ -68,27 +64,6 @@ def load_settings(env_file):
     return applied
 
 
-def list_graphs(client):
-    """Return ``{graph_id: (name, status)}`` for every graph in the client's region."""
-    graphs = {}
-    for page in client.get_paginator("list_graphs").paginate():
-        for graph in page["graphs"]:
-            graphs[graph["id"]] = (graph["name"], graph["status"])
-    return graphs
-
-
-def confirm(count, region, assume_yes):
-    """Show the graph count and ask to continue. Without a terminal, ``assume_yes`` is required."""
-    print(f"Neptune Analytics graphs in {region}: {count}")
-    print("This run creates and deletes real, billable graphs.")
-    if assume_yes:
-        return True
-    if not sys.stdin.isatty():
-        print("No terminal to ask on. Pass --yes to run without asking.")
-        return False
-    return input("Continue? [y/N] ").strip().lower() in ("y", "yes")
-
-
 def run_notebook(source, cell_timeout, keep):
     """Execute ``source`` in a real kernel from its own folder. Returns an exit code."""
     out_dir = Path(tempfile.mkdtemp(prefix="nb-test-"))
@@ -99,8 +74,6 @@ def run_notebook(source, cell_timeout, keep):
             str(output),
             cwd=str(source.parent),
             log_output=True,
-            stdout_file=sys.stdout,
-            stderr_file=sys.stderr,
             progress_bar=False,
             execution_timeout=cell_timeout,
         )
@@ -128,9 +101,17 @@ def main(argv=None):
         default=int(os.environ.get("NB_CELL_TIMEOUT") or 3600),
         help="seconds allowed for one cell (default 3600, or NB_CELL_TIMEOUT)",
     )
-    parser.add_argument("--yes", action="store_true", help="do not ask before starting")
     parser.add_argument("--keep", action="store_true", help="keep the executed copy")
     args = parser.parse_args(argv)
+
+    # papermill reports each cell ("Executing Cell N" ... "Ending Cell N") and its output
+    # through its own logger, which prints nothing until it has a handler.
+    handler = logging.StreamHandler(sys.stdout)
+    handler.setFormatter(logging.Formatter("%(message)s"))
+    pm_log = logging.getLogger("papermill")
+    pm_log.addHandler(handler)
+    pm_log.setLevel(logging.INFO)
+    pm_log.propagate = False
 
     if not args.notebook.is_file():
         print(f"Notebook not found: {args.notebook}", file=sys.stderr)
@@ -141,46 +122,7 @@ def main(argv=None):
         print(exc, file=sys.stderr)
         return EXIT_NOT_RUN
 
-    try:
-        client = boto3.client("neptune-graph")
-        before = list_graphs(client)
-    except (BotoCoreError, ClientError) as exc:
-        print(
-            "Could not list graphs, so nothing was started "
-            f"({type(exc).__name__}). Check AWS credentials and region.",
-            file=sys.stderr,
-        )
-        return EXIT_NOT_RUN
-    if not confirm(len(before), client.meta.region_name, args.yes):
-        print("Not started.")
-        return EXIT_NOT_RUN
-
-    code = run_notebook(args.notebook, args.cell_timeout, args.keep)
-
-    try:
-        after = list_graphs(client)
-    except (BotoCoreError, ClientError) as exc:
-        print(
-            f"Could not check for leftover graphs ({type(exc).__name__}).",
-            file=sys.stderr,
-        )
-        return code or EXIT_FAILED
-    left = {
-        gid: info
-        for gid, info in after.items()
-        if gid not in before and info[1] != "DELETING"
-    }
-    if left:
-        print(
-            "\nGraphs created during the run and still present (delete them yourself):"
-        )
-        for gid, (name, status) in sorted(left.items(), key=lambda kv: kv[1][0]):
-            print(f"  {name}  {gid}  {status}")
-        print(
-            "This can include graphs someone else created in the account during the run."
-        )
-        return code or EXIT_FAILED
-    return code
+    return run_notebook(args.notebook, args.cell_timeout, args.keep)
 
 
 if __name__ == "__main__":
