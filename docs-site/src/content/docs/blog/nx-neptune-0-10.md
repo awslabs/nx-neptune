@@ -88,6 +88,8 @@ If you haven't used nx-neptune before, a graph session is the fastest way to see
 
 4. **Point it at a table and import.** Browse your Athena catalogs in the UI, pick a table (or write a `CREATE PROPERTY GRAPH` statement if you want to define nodes and edges explicitly — see the [0.9 announcement](/nx-neptune/blog/nx-neptune-0-9/)), and import. On a graph session this runs over `neptune.load` instead of an import task, but from the UI it's the same **Translate and Validate → Import** flow.
 
+   ![The Import page for a PaySim projection, with the Memory field set to 8 NCU and a tooltip reading "Session tier: faster start-up, fixed size."](./nx-neptune-0-10/neptune_graph_session_example.png)
+
 5. **Visualize it.** Start [Graph Explorer](https://github.com/aws/graph-explorer) alongside the proxy (`make up-ge`) and open it from the UI's link to look at the graph you just loaded.
 
 6. **Tear it down.** Delete the graph from the UI, or set a `CleanupTask` if you're driving the same graph from a notebook with `SessionManager`. Either way, a graph session's small footprint means there's very little left to clean up.
