@@ -35,7 +35,7 @@ None of this requires a different code path: you still call `get_or_create_graph
 
 ## What changed for developers
 
-- **Smaller sizes are now valid.** Pass a `computeConfiguration` with a `graphSession` of 4 or 8 s-NCU to `get_or_create_graph()` (via `SessionManager`) or `create_neptune_analytics_graph` and nx-neptune creates a graph session instead of a provisioned graph:
+- **Smaller sizes are now valid.** Pass a `computeConfiguration` with a `graphSession` of 4 or 8 s-NCU to `get_or_create_graph()` (via `SessionManager`) or `create_na_instance` and nx-neptune creates a graph session instead of a provisioned graph:
 
   ```python
   from nx_neptune.session_manager import CleanupTask, SessionManager
@@ -52,7 +52,7 @@ None of this requires a different code path: you still call `get_or_create_graph
 
 - **Import works differently on a session.** Graph sessions don't support `StartImportTask`. nx-neptune detects this (`GetGraph` now runs before every S3 import to tell a session apart from a provisioned graph) and instead stages your CSVs in S3 and loads them with the `neptune.load` openCypher procedure, using your own credentials rather than an import role. This is transparent if you're calling `import_from_csv` or `import_from_graph_schema` — the only visible difference is the permissions you need. See [Importing into a graph session](/nx-neptune/getting-started/prerequisites/#importing-into-a-graph-session) for the exact IAM actions.
 
-- **Create-with-import stays provisioned-only.** `create_neptune_analytics_graph_with_import` (and the matching `CreateGraphUsingImportTask` path) still requires 16 m-NCU or above; passing a session size there raises `ValueError` rather than silently falling back.
+- **Create-with-import stays provisioned-only.** `create_na_instance_with_s3_import` (and the matching `CreateGraphUsingImportTask` path) still requires 16 m-NCU or above; passing a session size there raises `ValueError` rather than silently falling back.
 
 - **One new permission to check.** Because every import now calls `neptune-graph:GetGraph` first, a role that was scoped tightly to the import actions alone needs `GetGraph` added, or imports start failing with `AccessDenied`. It's already covered if you're using the [example IAM policy](/nx-neptune/getting-started/prerequisites/#example-policy).
 
