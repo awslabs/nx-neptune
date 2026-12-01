@@ -1,5 +1,5 @@
 ---
-title: "nx-neptune 0.10: What's New — Amazon Neptune Graph Sessions support"
+title: "nx-neptune 0.10: Amazon Neptune Graph Sessions support"
 date: 2026-11-30
 excerpt: nx-neptune 0.10 adds support for Amazon Neptune Graph Sessions — lightweight, fast-starting graphs — across SessionManager, the NetworkX backend, and the Proxy UI. Here's what changed, and how to go from zero to a visualized graph in minutes.
 authors: nxNeptuneTeam
@@ -21,7 +21,7 @@ pip install --upgrade nx-neptune
 - [Neptune Graph Sessions GA announcement](https://aws.amazon.com/about-aws/whats-new/2026/11/amazon-neptune-graph-sessions-generally-available/)
 - [Documentation](https://awslabs.github.io/nx-neptune/)
 
-## What's a graph session, and why move to one?
+## Why use a graph session?
 
 A graph session is a Neptune Analytics graph sized at 4 or 8 s-NCU — small and fast to start — as opposed to a provisioned graph, which starts at 16 m-NCU and up and is sized for steady, predictable throughput on a long-lived workload.
 
@@ -33,7 +33,7 @@ That difference matters because nx-neptune's own pipeline — `SessionManager`'s
 
 None of this requires a different code path: you still call `get_or_create_graph()`, `import_from_csv`, and the rest of the `SessionManager`/NetworkX backend API. nx-neptune routes each call correctly for whichever size you asked for. If your workload instead needs sustained throughput over hours or days, or create-with-import, stay on a provisioned graph — that's still the right tool for that job.
 
-## For developers: what changed under the hood
+## What changed for developers
 
 - **Smaller sizes are now valid.** Pass `provisionedMemory=4` or `8` to `get_or_create_graph()` (via `SessionManager`) or `create_neptune_analytics_graph` and nx-neptune creates a graph session instead of a provisioned graph — it sets `computeConfiguration` for you:
 
@@ -58,7 +58,7 @@ None of this requires a different code path: you still call `get_or_create_graph
 
 For the full set of changes, see the [v0.10.0 release notes](https://github.com/awslabs/nx-neptune/releases/tag/v0.10.0).
 
-## New to nx-neptune? Try a graph session from the Proxy UI
+## Quick start with the Proxy UI
 
 If you haven't used nx-neptune before, a graph session is the fastest way to see it work, since there's no capacity planning to think about and nothing expensive left running if you forget to clean up. Here's the quickest path from nothing to a visualized graph:
 
