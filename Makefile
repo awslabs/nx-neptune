@@ -62,16 +62,16 @@ dist: ## install the distribution
 
 .PHONY: fmt
 fmt:              ## Format code using black & isort.
-	$(ENV_PREFIX)isort nx_neptune/ nx_plugin/
-	$(ENV_PREFIX)black nx_neptune/ nx_plugin/ tests/
+	$(ENV_PREFIX)isort nx_neptune/ nx_plugin/ notebook_test/
+	$(ENV_PREFIX)black nx_neptune/ nx_plugin/ tests/ notebook_test/
 
 .PHONY: lint
 lint:             ## Run flake8, black, mypy linters.
     ## import imports: plugin imports are available for external use
-	$(ENV_PREFIX)flake8 nx_neptune/ nx_plugin/
-	$(ENV_PREFIX)black --check nx_neptune/ nx_plugin/
+	$(ENV_PREFIX)flake8 nx_neptune/ nx_plugin/ notebook_test/
+	$(ENV_PREFIX)black --check nx_neptune/ nx_plugin/ notebook_test/
 	$(ENV_PREFIX)black --check tests/
-	$(ENV_PREFIX)mypy --ignore-missing-imports nx_neptune/ nx_plugin/
+	$(ENV_PREFIX)mypy --ignore-missing-imports nx_neptune/ nx_plugin/ notebook_test/
 
 .PHONY: proxy-fmt
 proxy-fmt:        ## Format proxy module using black & isort.

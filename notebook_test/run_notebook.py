@@ -117,13 +117,21 @@ def load_queues(path):
     queues, seen = {}, {}
     for name, table in tables.items():
         notebooks = table.get("notebooks") if isinstance(table, dict) else None
-        if not notebooks or not isinstance(notebooks, list) or not all(isinstance(n, str) for n in notebooks):
-            raise ValueError(f"Queue {name!r} needs a non-empty list: notebooks = [...]")
+        if (
+            not notebooks
+            or not isinstance(notebooks, list)
+            or not all(isinstance(n, str) for n in notebooks)
+        ):
+            raise ValueError(
+                f"Queue {name!r} needs a non-empty list: notebooks = [...]"
+            )
         for nb in notebooks:
             if not Path(nb).is_file():
                 raise ValueError(f"Queue {name!r}: notebook not found: {nb}")
             if nb in seen:
-                raise ValueError(f"{nb} is in both queue {seen[nb]!r} and queue {name!r}")
+                raise ValueError(
+                    f"{nb} is in both queue {seen[nb]!r} and queue {name!r}"
+                )
             seen[nb] = name
         queues[name] = [Path(nb) for nb in notebooks]
     return queues
@@ -158,7 +166,9 @@ def _run_queue_notebooks(name, notebooks, child_args, results, procs, lock, stop
             with lock:
                 print(f"[{name}] {line}", end="", flush=True)
         code = proc.wait()
-        results[(name, nb)] = {0: "passed", EXIT_INTERRUPTED: "interrupted"}.get(code, "failed")
+        results[(name, nb)] = {0: "passed", EXIT_INTERRUPTED: "interrupted"}.get(
+            code, "failed"
+        )
         if code != 0:
             return
 
@@ -214,8 +224,12 @@ def run_queues(queues, cell_timeout, keep):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    parser.add_argument("notebook", type=Path, nargs="?", help="path to the .ipynb file")
-    parser.add_argument("--queues", type=Path, help="TOML file of queues to run instead of one notebook")
+    parser.add_argument(
+        "notebook", type=Path, nargs="?", help="path to the .ipynb file"
+    )
+    parser.add_argument(
+        "--queues", type=Path, help="TOML file of queues to run instead of one notebook"
+    )
     parser.add_argument(
         "--cell-timeout",
         type=int,
