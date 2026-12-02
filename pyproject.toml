@@ -122,6 +122,9 @@ ignore-packages = [
     "dotenv", # BDS 3-Calause: https://github.com/theskumar/python-dotenv
     "ipykernel", # BSD 3-Clause
     "filelock", # Unlicense: https://github.com/tox-dev/filelock
+    # setuptools 78.1.1 dropped the License classifier in favour of PEP 639
+    # SPDX metadata, which pip-licenses 6 reports as UNKNOWN. Still MIT.
+    "setuptools", # MIT: https://github.com/pypa/setuptools/blob/main/LICENSE
 
 ]
 
