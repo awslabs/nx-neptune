@@ -119,7 +119,7 @@ integ-test-graph-session: ## Run the graph session (4/8 s-NCU) integration test 
 # same time. Set NB to run one notebook instead. Set NETWORKX_GRAPH_ID yourself if a notebook
 # needs an existing graph. Pass extra options with ARGS, e.g.
 #   make nb-test NB=notebooks/bfs_demo.ipynb ARGS=--keep
-# Optional settings come from the file named by NB_ENV_FILE (see notebook_test/.env.example).
+# Settings come from your shell, or from a KEY=value file named by NB_ENV_FILE (keep it outside the repo).
 #
 # Graphs the notebooks create get a public endpoint by default, because the runner usually
 # runs on a laptop outside the graph's VPC and cannot reach a private one. Access still
