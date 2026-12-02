@@ -16,11 +16,12 @@
 
 /** How often to re-poll while a graph is mid-transition, in milliseconds.
  *
- * Polling only runs while something is actually transitioning, so a short
- * interval costs little — and at half a minute, clicking Stop looks like it did
- * nothing and invites a second click.
+ * Polling only runs while something is actually transitioning. 10s is the
+ * middle ground: at half a minute, clicking Stop looks like it did nothing and
+ * invites a second click, while a shorter interval adds to everything else this
+ * page sends to the control plane and risks being throttled.
  */
-export const TRANSIENT_POLL_MS = 5000;
+export const TRANSIENT_POLL_MS = 10000;
 
 /** Graph states that are mid-transition: no action can be taken until they settle. */
 export const TRANSIENT_STATUSES = ["STOPPING", "STARTING", "DELETING", "CREATING"];

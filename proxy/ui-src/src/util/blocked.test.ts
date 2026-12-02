@@ -183,11 +183,12 @@ describe("graphActionBlockedReason", () => {
 });
 
 describe("TRANSIENT_POLL_MS", () => {
-  it("is short enough that a state change is visible", () => {
+  it("is short enough to see a state change, long enough not to be throttled", () => {
     // A long interval makes clicking Stop look like it did nothing, which
-    // invites a second click. This pins the number against an accidental revert.
-    expect(TRANSIENT_POLL_MS).toBeLessThanOrEqual(5000);
-    expect(TRANSIENT_POLL_MS).toBeGreaterThan(0);
+    // invites a second click. Too short and this page's polling adds to
+    // everything else hitting the control plane. This pins the band against an
+    // accidental change in either direction.
+    expect(TRANSIENT_POLL_MS).toBe(10000);
   });
 });
 

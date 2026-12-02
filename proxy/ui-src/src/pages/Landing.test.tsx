@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 
 const navigate = vi.fn();
 const list = vi.fn();
@@ -48,14 +48,21 @@ describe("Landing", () => {
     expect(screen.getByLabelText("Loading")).toBeInTheDocument();
     expect(screen.getByLabelText("Loading")).toHaveAttribute("aria-busy", "true");
 
-    d.resolve([]);
+    // Settle the request inside act before the test ends. A bare `d.resolve`
+    // lets Landing's .then fire a state update after the test body has
+    // finished, which React reports as an update not wrapped in act(...). It
+    // is a race, so it surfaces on some machines and not others.
+    await act(async () => {
+      d.resolve([]);
+      await d.promise;
+    });
   });
 
   it("sends a visitor with no projects to the projects page", async () => {
     list.mockResolvedValue([]);
 
     await renderLanding();
-    await vi.waitFor(() =>
+    await waitFor(() =>
       expect(navigate).toHaveBeenCalledWith("/projects", { replace: true }),
     );
   });
@@ -64,7 +71,7 @@ describe("Landing", () => {
     list.mockResolvedValue([{ id: "p1", name: "P", status: "active" }]);
 
     await renderLanding();
-    await vi.waitFor(() =>
+    await waitFor(() =>
       expect(navigate).toHaveBeenCalledWith("/projections", { replace: true }),
     );
   });
@@ -74,7 +81,7 @@ describe("Landing", () => {
     list.mockResolvedValue([{ id: "p1", name: "P", status: "deleting" }]);
 
     await renderLanding();
-    await vi.waitFor(() =>
+    await waitFor(() =>
       expect(navigate).toHaveBeenCalledWith("/projects", { replace: true }),
     );
   });
@@ -86,7 +93,7 @@ describe("Landing", () => {
 
     await renderLanding();
 
-    await vi.waitFor(() =>
+    await waitFor(() =>
       expect(screen.getByText("Request failed: 503")).toBeInTheDocument(),
     );
     expect(screen.getByRole("button", { name: "Retry" })).toBeInTheDocument();

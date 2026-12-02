@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { TRANSIENT_POLL_MS } from "../util/blocked";
 import { act, render, screen, waitFor } from "@testing-library/react";
 
 const graphs = vi.fn();
@@ -81,7 +82,7 @@ describe("Graphs polling", () => {
     mounted = true;
 
     await act(async () => {
-      await vi.advanceTimersByTimeAsync(5000);
+      await vi.advanceTimersByTimeAsync(TRANSIENT_POLL_MS);
     });
     await waitFor(() =>
       expect(graphs.mock.calls.length).toBeGreaterThan(atMount),
@@ -91,7 +92,12 @@ describe("Graphs polling", () => {
     expect(screen.queryByText("Loading...")).not.toBeInTheDocument();
     expect(screen.getByText("nxp-demo")).toBeInTheDocument();
 
-    releasePoll(STOPPING);
+    // Settle the held-open poll inside act, so its state update lands before
+    // the test ends rather than after it.
+    await act(async () => {
+      releasePoll(STOPPING);
+      await pending;
+    });
   });
 
   it("polls while a graph is transitioning", async () => {
@@ -99,7 +105,9 @@ describe("Graphs polling", () => {
     await waitFor(() => expect(screen.getByText("nxp-demo")).toBeInTheDocument());
 
     const before = graphs.mock.calls.length;
-    await vi.advanceTimersByTimeAsync(5000);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(TRANSIENT_POLL_MS);
+    });
 
     await waitFor(() =>
       expect(graphs.mock.calls.length).toBeGreaterThan(before),
@@ -115,7 +123,9 @@ describe("Graphs polling", () => {
     await waitFor(() => expect(screen.getByText("nxp-demo")).toBeInTheDocument());
 
     const settled = graphs.mock.calls.length;
-    await vi.advanceTimersByTimeAsync(15000);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(TRANSIENT_POLL_MS * 3);
+    });
 
     expect(graphs.mock.calls.length).toBe(settled);
   });
