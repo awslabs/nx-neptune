@@ -40,9 +40,11 @@ log.setLevel(logging.INFO)
 
 S3_BUCKET = os.environ.get("NETWORKX_S3_EXPORT_BUCKET_PATH")
 
-pytestmark = pytest.mark.skipif(
-    not S3_BUCKET, reason="NETWORKX_S3_EXPORT_BUCKET_PATH not set"
-)
+# own_graph: creates its own graphs, so it can run next to other tests (see integ_test/conftest.py).
+pytestmark = [
+    pytest.mark.skipif(not S3_BUCKET, reason="NETWORKX_S3_EXPORT_BUCKET_PATH not set"),
+    pytest.mark.own_graph,
+]
 
 # Known fixture data in Neptune load format: 3 nodes, 2 edges.
 NODE_CSV = (

@@ -99,6 +99,17 @@ integ-test:       ## Run all integration tests (requires NETWORKX_GRAPH_ID).
 	NETWORKX_PUBLIC_CONNECTIVITY=true NETWORKX_DELETION_PROTECTION=false \
 	$(ENV_PREFIX)pytest -v -l --tb=short --maxfail=1 integ_test/
 
+# Same tests as integ-test, run in parallel with pytest-xdist. INTEG_WORKERS sets the worker count.
+# Tests that use the shared NETWORKX_GRAPH_ID graph stay together on one worker (see
+# integ_test/conftest.py). Every extra worker can create more graphs at once, so check the
+# account's graph quota before raising it.
+INTEG_WORKERS ?= 3
+
+.PHONY: integ-test-parallel
+integ-test-parallel: ## Run all integration tests in parallel (requires NETWORKX_GRAPH_ID). Set INTEG_WORKERS (default 3).
+	NETWORKX_PUBLIC_CONNECTIVITY=true NETWORKX_DELETION_PROTECTION=false \
+	$(ENV_PREFIX)pytest -v -l --tb=short -n $(INTEG_WORKERS) --dist loadgroup integ_test/
+
 .PHONY: integ-test-graph
 integ-test-graph: ## Run graph operation integration tests only.
 	NETWORKX_PUBLIC_CONNECTIVITY=true NETWORKX_DELETION_PROTECTION=false \

@@ -16,6 +16,9 @@ from nx_neptune.clients import NeptuneAnalyticsClient
 
 S3_BUCKET = os.environ.get("NETWORKX_S3_EXPORT_BUCKET_PATH")
 
+# Creates its own graphs, so it can run next to other tests (see integ_test/conftest.py).
+pytestmark = pytest.mark.own_graph
+
 
 @pytest.fixture(scope="module")
 def event_loop():

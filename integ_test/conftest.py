@@ -17,6 +17,23 @@ from nx_neptune import NETWORKX_GRAPH_ID
 logger = logging.getLogger(__name__)
 
 
+# Parallel runs (`make integ-test-parallel`, pytest-xdist --dist loadgroup): every test is in
+# the "shared-graph" group, which runs one test at a time on one worker, because those tests
+# clear and reload NETWORKX_GRAPH_ID. A module that creates its own graphs and never touches
+# NETWORKX_GRAPH_ID opts out with `pytestmark = pytest.mark.own_graph` and runs on any worker.
+# A missed opt-out only makes the run slower.
+SHARED_GRAPH_GROUP = "shared-graph"
+
+
+# tryfirst: xdist reads the xdist_group marks in its own early hook, so ours must run before it.
+@pytest.hookimpl(tryfirst=True)
+def pytest_collection_modifyitems(items):
+    for item in items:
+        if item.get_closest_marker("xdist_group") or item.get_closest_marker("own_graph"):
+            continue
+        item.add_marker(pytest.mark.xdist_group(SHARED_GRAPH_GROUP))
+
+
 @pytest.fixture(scope="module", autouse=True)
 def _require_graph_id():
     if not NETWORKX_GRAPH_ID:

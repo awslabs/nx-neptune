@@ -52,8 +52,11 @@ developer = [
     "pip-licenses>=5.5"
 ]
 test = [
-    'pytest>=7.2',
+    # <9.2: pytest 9.2 breaks pytest-xdist's --dist loadgroup (pytest#15303, xdist#1386).
+    # Remove the cap once a pytest-xdist release includes the fix.
+    'pytest>=7.2,<9.2',
     'pytest-asyncio>=0.26.0',
+    'pytest-xdist>=3.5',
     'pytest-order>=1.4.0',
     'numpy>=1.23',
     'scipy>=1.9,!=1.11.0,!=1.11.1',
@@ -115,6 +118,11 @@ target-version = ['py311', 'py312', 'py313']
 [tool.mypy]
 exclude = []
 
+
+[tool.pytest.ini_options]
+markers = [
+    "own_graph: integration test module that creates its own graphs and never touches NETWORKX_GRAPH_ID, so it runs outside the shared-graph group in parallel runs (integ_test/conftest.py)",
+]
 
 [tool.pip-licenses]
 ignore-packages = [
