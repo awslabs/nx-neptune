@@ -359,26 +359,14 @@ This policy combines graph management, S3 import/export, Athena, the import role
 
 `athena:ListDataCatalogs` and `s3:ListAllMyBuckets` don't support resource-level permissions, so they use `"*"`. With the Glue statement limited to your databases, the proxy UI lists only those databases, and validation fails early for tables in others. The import role also needs the trust statement in [Import role](#import-role), and read access to your source tables' buckets isn't included.
 
-Several actions are authorized against more than one resource type, so a statement scoped to `graph/*` alone is not enough for them. Grant each on every resource type AWS lists for it, as the example above does:
+Several actions are authorized against more than one resource type, so a statement scoped to `graph/*` alone is not enough for them — the task and snapshot statements above cover the extra ARNs. Check the resource types for each action in the [Neptune Analytics service authorization reference](https://docs.aws.amazon.com/service-authorization/latest/reference/list_neptune-graph.html) before narrowing a statement.
 
-| Action | Needs |
-|---|---|
-| `StartImportTask`, `CreateGraphUsingImportTask` | `graph/*` **and** `import-task/*` |
-| `GetImportTask` | `import-task/*` (there is no `graph` form) |
-| `StartExportTask` | `graph/*` **and** `export-task/*` |
-| `GetExportTask` | `export-task/*` (there is no `graph` form) |
-| `CreateGraphSnapshot`, `RestoreGraphFromSnapshot`, `TagResource` | `graph/*` **and** `graph-snapshot/*` |
+Scoping limits. `"*"` is only required for `neptune-graph:ListGraphs`, since list actions don't support resource-level permissions. `graph/*` is every graph in that account and region, not only the ones nx-neptune created, so `DeleteGraph`, `StopGraph` and especially `ResetGraph` — which erases a graph's data — reach graphs you may not have meant to include. A grant pinned to a *single* graph ARN will not pass the preflight, which simulates the `/*` form.
 
-This is why `TagResource` appears in two statements and the task actions have their own — don't consolidate them back into the graph statement.
+nx-neptune runs a permission preflight before an operation and stops with an error rather than failing partway through. `instance_management.validate_permissions()` reports the same result without running anything.
 
-Scoping limits. `"*"` is only required for `neptune-graph:ListGraphs`, since list actions don't support resource-level permissions. `graph/*` is every graph in that account and region, not only the ones nx-neptune created, so `DeleteGraph`, `StopGraph` and especially `ResetGraph` — which erases a graph's data — reach graphs you may not have meant to include. A grant pinned to a *single* graph ARN will not pass the preflight below, which simulates the `/*` form.
-
-Before an operation, nx-neptune runs a preflight that checks you hold the `neptune-graph` actions it needs, and stops with an error rather than failing partway through. To see which operations your role can run without attempting them, call `instance_management.validate_permissions()`, which reports `False` for each operation that fails the check. The preflight pins each action to one resource type, so it can pass for an action that the real call then denies on a second resource type — the table above is the authority, not the preflight.
-
-:::caution[The checks need `iam:SimulatePrincipalPolicy` on your own role]
-Every one of these checks simulates against **the role you run as**, not the import role. If the two differ, your own role also needs `iam:SimulatePrincipalPolicy` on itself — which is why `<your-own-role-name>` appears alongside the import role in `CheckImportRole` above.
-
-Without it the checks do not fail loudly: nx-neptune logs a warning that it is skipping the permission check, and every check then passes vacuously, including `validate_permissions()`. If you rely on these preflights, confirm that warning is absent from your logs.
+:::caution[The preflight needs `iam:SimulatePrincipalPolicy` on your own role]
+It simulates against **the role you run as**, not the import role, which is why `<your-own-role-name>` appears alongside the import role in `CheckImportRole` above. Without it the checks pass vacuously instead of failing, so confirm your logs carry no warning about a skipped permission check.
 :::
 
 ## Environment Variables
