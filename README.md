@@ -232,6 +232,9 @@ export NETWORKX_GRAPH_ID=g-test12345
 make integ-test
 ```
 
+To run the same tests in parallel, use `make integ-test-parallel` (3 workers by default, set `INTEG_WORKERS` to change it).
+Each extra worker can create more graphs at once, so check the account's graph quota before raising it.
+
 You can set `BACKEND=False` to run the test suite using NetworkX without nx-neptune as the backend. 
 
 ### Running a notebook as a test

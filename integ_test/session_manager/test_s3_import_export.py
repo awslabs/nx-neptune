@@ -10,6 +10,12 @@ Requirements:
   - S3 bucket with KMS encryption (SSE-KMS) enabled
   - S3 bucket with versioning enabled
   - IAM permissions for import/export/delete
+  - Recommended: an S3 lifecycle rule that expires old run folders. Teardown is best effort,
+    and each run writes a new `integ-s3-<id>/` folder (test_graph_session_import.py writes
+    `integ-tiny-*`), so a failed teardown leaves files behind. Lifecycle filters match a
+    prefix, so use one rule per folder type, e.g. `<export path>/integ-s3-` and
+    `<export path>/integ-tiny-`, expiring after 7 days. With versioning on, also expire
+    noncurrent versions, or the old files stay as noncurrent versions.
 """
 
 import asyncio
