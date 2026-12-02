@@ -253,6 +253,10 @@ stops only its own queue, and the run ends with a pass/fail line per notebook. S
 The runner creates no graphs. If the notebook needs an existing graph, set `NETWORKX_GRAPH_ID` (in your shell or the
 settings file below). The notebook passes when no cell raises, so a cell that catches its own errors will not fail the run.
 
+> **Warning:** a notebook that fails or is interrupted stops at that cell, so its cleanup cells don't run and any
+> graphs it created keep running and billing. After a failed or interrupted run, check for leftover graphs, for example
+> with `aws neptune-graph list-graphs`, and delete them. The runner doesn't manage resources the notebooks create.
+
 Settings such as S3 paths come from your shell, or from a file of `KEY=value` lines named by `NB_ENV_FILE`. A value set in
 the shell wins over the file. Keep that file outside the repository.
 
