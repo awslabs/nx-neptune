@@ -208,20 +208,40 @@ This policy combines graph management, S3 import/export, Athena, the import role
       "Effect": "Allow",
       "Action": [
         "neptune-graph:CreateGraph",
-        "neptune-graph:CreateGraphUsingImportTask",
         "neptune-graph:GetGraph",
         "neptune-graph:UpdateGraph",
         "neptune-graph:ResetGraph",
         "neptune-graph:StartGraph",
         "neptune-graph:StopGraph",
         "neptune-graph:DeleteGraph",
-        "neptune-graph:TagResource",
+        "neptune-graph:TagResource"
+      ],
+      "Resource": "arn:aws:neptune-graph:<region>:<account-id>:graph/*"
+    },
+    {
+      "Sid": "NeptuneAnalyticsImportTasks",
+      "Effect": "Allow",
+      "Action": [
+        "neptune-graph:CreateGraphUsingImportTask",
         "neptune-graph:StartImportTask",
-        "neptune-graph:GetImportTask",
+        "neptune-graph:GetImportTask"
+      ],
+      "Resource": [
+        "arn:aws:neptune-graph:<region>:<account-id>:graph/*",
+        "arn:aws:neptune-graph:<region>:<account-id>:import-task/*"
+      ]
+    },
+    {
+      "Sid": "NeptuneAnalyticsExportTasks",
+      "Effect": "Allow",
+      "Action": [
         "neptune-graph:StartExportTask",
         "neptune-graph:GetExportTask"
       ],
-      "Resource": "arn:aws:neptune-graph:<region>:<account-id>:graph/*"
+      "Resource": [
+        "arn:aws:neptune-graph:<region>:<account-id>:graph/*",
+        "arn:aws:neptune-graph:<region>:<account-id>:export-task/*"
+      ]
     },
     {
       "Sid": "NeptuneAnalyticsSnapshots",
@@ -339,32 +359,27 @@ This policy combines graph management, S3 import/export, Athena, the import role
 
 `athena:ListDataCatalogs` and `s3:ListAllMyBuckets` don't support resource-level permissions, so they use `"*"`. With the Glue statement limited to your databases, the proxy UI lists only those databases, and validation fails early for tables in others. The import role also needs the trust statement in [Import role](#import-role), and read access to your source tables' buckets isn't included.
 
-Before an operation, nx-neptune checks that you hold the `neptune-graph` actions it needs. It simulates each one against the resource ARN IAM evaluates for the real request, in your own account and region:
+Several actions are authorized against more than one resource type, so a statement scoped to `graph/*` alone is not enough for them. Grant each on every resource type AWS lists for it, as the example above does:
 
-| Actions checked | Simulated against |
+| Action | Needs |
 |---|---|
-| `CreateGraph`, `DeleteGraph`, `UpdateGraph`, `StartGraph`, `StopGraph`, `TagResource` | `arn:aws:neptune-graph:<region>:<account-id>:graph/*` |
-| `CreateGraphSnapshot`, `RestoreGraphFromSnapshot`, `DeleteGraphSnapshot` | `arn:aws:neptune-graph:<region>:<account-id>:graph-snapshot/*` |
+| `StartImportTask`, `CreateGraphUsingImportTask` | `graph/*` **and** `import-task/*` |
+| `GetImportTask` | `import-task/*` (there is no `graph` form) |
+| `StartExportTask` | `graph/*` **and** `export-task/*` |
+| `GetExportTask` | `export-task/*` (there is no `graph` form) |
+| `CreateGraphSnapshot`, `RestoreGraphFromSnapshot`, `TagResource` | `graph/*` **and** `graph-snapshot/*` |
 
-A grant on those ARNs passes the check — `"*"` is not required for any of them. Only `neptune-graph:ListGraphs` needs `"*"`, because list actions don't support resource-level permissions.
+This is why `TagResource` appears in two statements and the task actions have their own — don't consolidate them back into the graph statement.
 
-Those nine are the only actions simulated. `ResetGraph`, the import/export task actions and the query actions are **not** checked, so scope them as tightly as you like; the example above puts them on `graph/*`.
+Scoping limits. `"*"` is only required for `neptune-graph:ListGraphs`, since list actions don't support resource-level permissions. `graph/*` is every graph in that account and region, not only the ones nx-neptune created, so `DeleteGraph`, `StopGraph` and especially `ResetGraph` — which erases a graph's data — reach graphs you may not have meant to include. A grant pinned to a *single* graph ARN will not pass the preflight below, which simulates the `/*` form.
 
-`neptune-graph:TagResource` appears in two statements on purpose. AWS lists both `graph` and `graph-snapshot` as resource types for it, so a snapshot created with tags is authorized against the snapshot ARN — a `graph/*`-only grant would be denied there while the preflight, which simulates `TagResource` against `graph/*`, still passed. The same is true of `CreateGraphSnapshot` and `RestoreGraphFromSnapshot`, which is why the snapshot statement covers both ARNs.
-
-Two things to keep in mind when scoping. `graph/*` is still every graph in that account and region, not only the ones nx-neptune created, so `DeleteGraph`, `StopGraph` and especially `ResetGraph` — which erases a graph's data — reach graphs you may not have meant to include. And a grant pinned to a *single* graph ARN will not pass, since the simulation uses the `/*` form above; narrower than that has to wait for the per-action resource-type work.
-
-When that check fails, the operation stops with an error. To see which operations your role can run without attempting them, call `instance_management.validate_permissions()`, which reports `False` for each operation that fails the check.
+Before an operation, nx-neptune runs a preflight that checks you hold the `neptune-graph` actions it needs, and stops with an error rather than failing partway through. To see which operations your role can run without attempting them, call `instance_management.validate_permissions()`, which reports `False` for each operation that fails the check. The preflight pins each action to one resource type, so it can pass for an action that the real call then denies on a second resource type — the table above is the authority, not the preflight.
 
 :::caution[The checks need `iam:SimulatePrincipalPolicy` on your own role]
 Every one of these checks simulates against **the role you run as**, not the import role. If the two differ, your own role also needs `iam:SimulatePrincipalPolicy` on itself — which is why `<your-own-role-name>` appears alongside the import role in `CheckImportRole` above.
 
-Without it the checks do not fail loudly. `iam:SimulatePrincipalPolicy` returns `AccessDenied`, nx-neptune logs a warning that it is skipping the permission check, and every check then passes vacuously: the graph, snapshot, Athena and cleanup preflights all succeed, and `validate_permissions()` reports `True` for operations your role cannot actually perform. The first real failure then surfaces from the AWS call itself.
-
-If you rely on these preflights, confirm the warning is absent from your logs.
+Without it the checks do not fail loudly: nx-neptune logs a warning that it is skipping the permission check, and every check then passes vacuously, including `validate_permissions()`. If you rely on these preflights, confirm that warning is absent from your logs.
 :::
-
-The query actions in `NeptuneAnalyticsTaggedGraphs` (`ReadDataViaQuery`, `WriteDataViaQuery`, `DeleteDataViaQuery`) and `GetGraphSummary` aren't part of these checks, so they can stay scoped to a graph ARN.
 
 ## Environment Variables
 
