@@ -3,10 +3,10 @@ import { randomBytes } from "node:crypto";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { GRAPH_PREFIX, LIVE_PORT, importConfig, loadLiveEnv } from "./config";
+import { GRAPH_PREFIX, importConfig, livePort, loadLiveEnv } from "./config";
 
 // Starts a real proxy for the live tests and removes the graphs they leave behind.
-//  - The proxy listens on 127.0.0.1:LIVE_PORT (not 8080) and uses a temporary database,
+//  - The proxy listens on 127.0.0.1:E2E_PORT (18080 by default, not 8080) and uses a temporary database,
 //    so a dev proxy and its data are not touched.
 //  - Its per-run token is read from the launch URL it prints. The URL goes to the tests through
 //    the environment only. It is never printed.
@@ -32,6 +32,7 @@ export default async function globalSetup() {
     return;
   }
 
+  const port = livePort();
   const runId = randomBytes(3).toString("hex");
   process.env.E2E_RUN_ID = runId;
   const dbDir = mkdtempSync(path.join(tmpdir(), "nx-e2e-"));
@@ -39,7 +40,7 @@ export default async function globalSetup() {
   const child = spawn(process.env.E2E_PYTHON || "python", ["-u", "-m", "nx_neptune_proxy"], {
     env: {
       ...process.env,
-      PORT: String(LIVE_PORT),
+      PORT: String(port),
       GRAPH_PREFIX,
       NETWORKX_PUBLIC_CONNECTIVITY: "true",
       NETWORKX_DELETION_PROTECTION: "false",
@@ -53,30 +54,45 @@ export default async function globalSetup() {
   let stderrTail = "";
   child.stderr.on("data", (d) => (stderrTail = (stderrTail + d.toString()).slice(-2000)));
 
-  const launchUrl = await new Promise<string>((resolve, reject) => {
-    let out = "";
-    const timer = setTimeout(
-      () => reject(new Error(`The test proxy printed no launch URL in 60 s.\n${stderrTail}`)),
-      60_000,
-    );
-    child.stdout.on("data", (d) => {
-      out += d.toString();
-      const m = out.match(/http:\/\/127\.0\.0\.1:\d+\/\?token=[\w-]+/);
-      if (m) {
-        clearTimeout(timer);
-        resolve(m[0]);
-      }
-    });
-    child.on("exit", (code) => {
-      clearTimeout(timer);
-      reject(
-        new Error(
-          `The test proxy exited with code ${code}. Is port ${LIVE_PORT} free, and is nx_neptune_proxy ` +
-            `installed for E2E_PYTHON?\n${stderrTail}`,
-        ),
+  let launchUrl: string;
+  try {
+    launchUrl = await new Promise<string>((resolve, reject) => {
+      let out = "";
+      const timer = setTimeout(
+        () => reject(new Error(`The test proxy printed no launch URL in 60 s.\n${stderrTail}`)),
+        60_000,
       );
+      const onData = (d: Buffer) => {
+        // Keep only the tail: the URL is short, and the proxy keeps logging for the whole run.
+        out = (out + d.toString()).slice(-500);
+        const m = out.match(/http:\/\/127\.0\.0\.1:\d+\/\?token=[\w-]+/);
+        if (m) {
+          clearTimeout(timer);
+          // Stop reading the log, but keep draining the pipe so the proxy never blocks on it.
+          child.stdout.off("data", onData);
+          child.stdout.resume();
+          resolve(m[0]);
+        }
+      };
+      child.stdout.on("data", onData);
+      child.on("exit", (code) => {
+        clearTimeout(timer);
+        reject(
+          new Error(
+            `The test proxy exited with code ${code}. Is port ${port} free, and is nx_neptune_proxy ` +
+              `installed for E2E_PYTHON?\n${stderrTail}`,
+          ),
+        );
+      });
     });
-  });
+  } catch (e) {
+    // No teardown is returned when setup fails, so stop the proxy and remove its database here,
+    // or it keeps holding the port and the next run fails.
+    child.removeAllListeners("exit");
+    child.kill();
+    rmSync(dbDir, { recursive: true, force: true });
+    throw e;
+  }
   process.env.E2E_LAUNCH_URL = launchUrl;
 
   // Teardown: delete the graphs this run left behind (only names that carry this run's id).

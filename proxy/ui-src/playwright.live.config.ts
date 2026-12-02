@@ -1,5 +1,8 @@
 import { defineConfig, devices } from "@playwright/test";
-import { LIVE_PORT } from "./ui-tests-live/config";
+import { livePort, loadLiveEnv } from "./ui-tests-live/config";
+
+// Load the settings file first, so E2E_PORT can come from it.
+loadLiveEnv();
 
 // Live browser tests: they drive the real UI against a real proxy and real AWS, and create
 // real graphs. Run on demand with `make ui-browser-live`; CI does not run them.
@@ -14,7 +17,7 @@ export default defineConfig({
   reporter: "list",
   globalSetup: "./ui-tests-live/global-setup.ts",
   use: {
-    baseURL: `http://127.0.0.1:${LIVE_PORT}`,
+    baseURL: `http://127.0.0.1:${livePort()}`,
     screenshot: "off",
     trace: "off",
     video: "off",

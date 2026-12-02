@@ -48,7 +48,7 @@ async function importJourney(page: Page, cfg: ImportConfig, opts: { memory: numb
   //    after the full timeout.
   await page.getByRole("button", { name: "Execute" }).click();
   const ready = page.getByText("✓ Graph ready");
-  const failed = page.locator("div.border-red-200").or(page.getByText("✗"));
+  const failed = page.getByTestId("import-error").or(page.getByText("✗"));
   await expect(ready.or(failed).first()).toBeVisible({ timeout: READY_TIMEOUT });
   await expect(ready, "the import should finish with a ready graph").toBeVisible();
 

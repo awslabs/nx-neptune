@@ -7,7 +7,16 @@ import { fileURLToPath } from "node:url";
 // Error messages list the NAMES of missing keys, never their values.
 
 export const LIVE_DIR = path.dirname(fileURLToPath(import.meta.url));
-export const LIVE_PORT = Number(process.env.E2E_PORT ?? 18080);
+
+/** Port of the test proxy. Call it after loadLiveEnv(), so E2E_PORT can come from the settings file. */
+export function livePort(): number {
+  const raw = process.env.E2E_PORT?.trim() || "18080";
+  const port = Number(raw);
+  if (!/^\d+$/.test(raw) || port < 1 || port > 65535) {
+    throw new Error(`E2E_PORT must be a port number between 1 and 65535, got "${raw}"`);
+  }
+  return port;
+}
 // The test proxy only manages graphs with this prefix, so it ignores everything else in the account.
 export const GRAPH_PREFIX = "nxp-e2e-";
 

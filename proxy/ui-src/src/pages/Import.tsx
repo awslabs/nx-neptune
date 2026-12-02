@@ -636,7 +636,7 @@ export function Import() {
                   </span>
                 )}
                 {translateError && (
-                  <div className="rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-700">{translateError}</div>
+                  <div role="alert" data-testid="import-error" className="rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-700">{translateError}</div>
                 )}
               </div>
             )}
@@ -784,7 +784,7 @@ export function Import() {
 
       {/* Error */}
       {error && (
-        <div className="rounded-md border border-red-200 bg-red-50 p-4 text-sm text-red-700">{error}</div>
+        <div role="alert" data-testid="import-error" className="rounded-md border border-red-200 bg-red-50 p-4 text-sm text-red-700">{error}</div>
       )}
     </div>
   );
