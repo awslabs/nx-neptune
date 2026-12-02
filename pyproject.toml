@@ -65,6 +65,7 @@ jupyter = [
     "jupyter>=1.0.0",
     "notebook>=7.0.0",
     "ipykernel>=6.0.0",
+    "papermill>=2.6.0",
     "matplotlib>=3.0.0",
     "nbstripout>=0.3.10",
     "scipy>=1.9,!=1.11.0,!=1.11.1",

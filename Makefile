@@ -62,16 +62,16 @@ dist: ## install the distribution
 
 .PHONY: fmt
 fmt:              ## Format code using black & isort.
-	$(ENV_PREFIX)isort nx_neptune/ nx_plugin/
-	$(ENV_PREFIX)black nx_neptune/ nx_plugin/ tests/
+	$(ENV_PREFIX)isort nx_neptune/ nx_plugin/ notebook_test/
+	$(ENV_PREFIX)black nx_neptune/ nx_plugin/ tests/ notebook_test/
 
 .PHONY: lint
 lint:             ## Run flake8, black, mypy linters.
     ## import imports: plugin imports are available for external use
-	$(ENV_PREFIX)flake8 nx_neptune/ nx_plugin/
-	$(ENV_PREFIX)black --check nx_neptune/ nx_plugin/
+	$(ENV_PREFIX)flake8 nx_neptune/ nx_plugin/ notebook_test/
+	$(ENV_PREFIX)black --check nx_neptune/ nx_plugin/ notebook_test/
 	$(ENV_PREFIX)black --check tests/
-	$(ENV_PREFIX)mypy --ignore-missing-imports nx_neptune/ nx_plugin/
+	$(ENV_PREFIX)mypy --ignore-missing-imports nx_neptune/ nx_plugin/ notebook_test/
 
 .PHONY: proxy-fmt
 proxy-fmt:        ## Format proxy module using black & isort.
@@ -113,6 +113,28 @@ integ-test-session: ## Run session manager integration tests only.
 integ-test-graph-session: ## Run the graph session (4/8 s-NCU) integration test only.
 	NETWORKX_PUBLIC_CONNECTIVITY=true NETWORKX_DELETION_PROTECTION=false \
 	$(ENV_PREFIX)pytest -v -l --tb=short --maxfail=1 integ_test/session_manager/test_graph_session_import.py
+
+# Run notebooks top to bottom in a real kernel, against real AWS. By default this runs the
+# queues in QUEUES: notebooks in one queue run one after another, and the queues run at the
+# same time. Set NB to run one notebook instead. Set NETWORKX_GRAPH_ID yourself if a notebook
+# needs an existing graph. Pass extra options with ARGS, e.g.
+#   make nb-test NB=notebooks/bfs_demo.ipynb ARGS=--keep
+# Settings come from your shell, or from a KEY=value file named by NB_ENV_FILE (keep it outside the repo).
+#
+# Graphs the notebooks create get a public endpoint by default, because the runner usually
+# runs on a laptop outside the graph's VPC and cannot reach a private one. Access still
+# needs SigV4/IAM. Run inside the VPC with NETWORKX_PUBLIC_CONNECTIVITY=false make nb-test.
+# Deletion protection is off so the notebooks can delete the graphs they create.
+QUEUES ?= notebook_test/queues.toml
+NB ?=
+NETWORKX_PUBLIC_CONNECTIVITY ?= true
+NETWORKX_DELETION_PROTECTION ?= false
+
+.PHONY: nb-test
+nb-test:          ## Run the notebook queues (QUEUES=...), or one notebook (NB=...), against real AWS.
+	NETWORKX_PUBLIC_CONNECTIVITY=$(NETWORKX_PUBLIC_CONNECTIVITY) \
+	NETWORKX_DELETION_PROTECTION=$(NETWORKX_DELETION_PROTECTION) \
+	$(ENV_PREFIX)python notebook_test/run_notebook.py $(if $(NB),$(NB),--queues $(QUEUES)) $(ARGS)
 
 # CloudFormation demo stack. Override on the command line,
 # e.g. make cfn-deploy CFN_REGION=us-east-1 CFN_STACK_NAME=my-stack

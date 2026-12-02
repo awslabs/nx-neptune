@@ -27,8 +27,8 @@ from sqlglot import exp, parse_one
 
 from .clients import IamClientWrapper
 from .clients.client_factory import ClientFactory
-from .clients.na_client import NeptuneAnalyticsClient
 from .clients.iam_client import split_s3_arn_to_bucket_and_path
+from .clients.na_client import NeptuneAnalyticsClient
 from .na_graph import NeptuneGraph
 
 __all__ = [

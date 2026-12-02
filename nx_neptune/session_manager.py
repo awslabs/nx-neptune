@@ -9,13 +9,13 @@ import networkx as nx
 from botocore.exceptions import ClientError
 
 from . import NeptuneGraph, instance_management
+from .clients import IamClientWrapper, NeptuneAnalyticsClient
+from .clients.client_factory import ClientFactory
 from .instance_management import (
     GraphType,
     graph_type_from_details,
     provisioned_memory_from_details,
 )
-from .clients import IamClientWrapper, NeptuneAnalyticsClient
-from .clients.client_factory import ClientFactory
 from .property_graph import (
     AthenaTableMetadata,
     PropertyGraph,
