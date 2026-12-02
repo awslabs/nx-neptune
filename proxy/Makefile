@@ -8,14 +8,17 @@ ui:               ## Build frontend into ui/ directory.
 	cd ui-src && npm install && npm run build
 
 ui-test:          ## Run frontend unit tests.
-	cd ui-src && npm install && npm test
+	cd ui-src && npm ci && npm test
+
+# Test targets use `npm ci`, so they run exactly the versions in package-lock.json, as CI does.
+# `make ui` keeps `npm install`, which updates the lock after a package.json change.
 
 # Browser tests for the built UI with the proxy API faked (see ui-src/ui-tests).
 ui-browser:       ## Run browser UI tests (mocked API). Full test titles, not cut to the terminal width.
-	cd ui-src && npm install && npm run build && npx playwright install chromium && PLAYWRIGHT_FORCE_TTY=0 npx playwright test
+	cd ui-src && npm ci && npm run build && npx playwright install chromium && PLAYWRIGHT_FORCE_TTY=0 npx playwright test
 
 # Pass extra Playwright options with ARGS, e.g. make ui-browser-live ARGS='-g "Graph sessions"'
-UI_LIVE = cd ui-src && npm install && npm run build && npx playwright install chromium && PLAYWRIGHT_FORCE_TTY=0 npx playwright test -c playwright.live.config.ts
+UI_LIVE = cd ui-src && npm ci && npm run build && npx playwright install chromium && PLAYWRIGHT_FORCE_TTY=0 npx playwright test -c playwright.live.config.ts
 
 ui-browser-live:  ## Run live browser tests against real AWS (creates and deletes graphs). See ui-src/README.md.
 	$(UI_LIVE) $(ARGS)
