@@ -26,10 +26,12 @@ import argparse
 import logging
 import os
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
 import threading
+import time
 import tomllib
 from pathlib import Path
 
@@ -127,9 +129,17 @@ def load_queues(path):
     return queues
 
 
-def _run_queue(name, notebooks, child_args, results, procs, lock, stop):
+def _run_queue(name, notebooks, child_args, results, procs, lock, stop, done):
     """Run one queue's notebooks in order, each in its own runner process, prefixing output."""
-    for i, nb in enumerate(notebooks):
+    try:
+        _run_queue_notebooks(name, notebooks, child_args, results, procs, lock, stop)
+    finally:
+        with lock:
+            done.add(name)
+
+
+def _run_queue_notebooks(name, notebooks, child_args, results, procs, lock, stop):
+    for nb in notebooks:
         with lock:
             if stop.is_set():
                 return
@@ -139,6 +149,9 @@ def _run_queue(name, notebooks, child_args, results, procs, lock, stop):
                 stderr=subprocess.STDOUT,
                 text=True,
                 env={**os.environ, "PYTHONUNBUFFERED": "1"},
+                # Own session, so Ctrl-C reaches only this runner, which then sends each
+                # child exactly one SIGINT (a second one could cut its cleanup short).
+                start_new_session=True,
             )
             procs.append(proc)
         for line in proc.stdout:
@@ -154,11 +167,11 @@ def run_queues(queues, cell_timeout, keep):
     """Run every queue at the same time. Returns an exit code."""
     child_args = ["--cell-timeout", str(cell_timeout)] + (["--keep"] if keep else [])
     results = {(name, nb): "not run" for name, nbs in queues.items() for nb in nbs}
-    procs, lock, stop = [], threading.Lock(), threading.Event()
+    procs, lock, stop, done = [], threading.Lock(), threading.Event(), set()
     threads = [
         threading.Thread(
             target=_run_queue,
-            args=(name, nbs, child_args, results, procs, lock, stop),
+            args=(name, nbs, child_args, results, procs, lock, stop, done),
             name=name,
             daemon=True,
         )
@@ -175,11 +188,21 @@ def run_queues(queues, cell_timeout, keep):
         interrupted = True
         with lock:
             stop.set()
+            # SIGINT, not SIGTERM: the child turns it into KeyboardInterrupt, exits 130
+            # (reported as "interrupted") and removes its temp folder. SIGTERM skips both.
+            for proc in procs:
+                if proc.poll() is None:
+                    proc.send_signal(signal.SIGINT)
+        # Wait on `done`, not Thread.join: a Ctrl-C that lands inside join() can leave a
+        # thread looking finished while it is still recording its result.
+        deadline = time.monotonic() + 30
+        while len(done) < len(threads) and time.monotonic() < deadline:
+            time.sleep(0.2)
+        # Fallback for a child that did not stop in time.
+        with lock:
             for proc in procs:
                 if proc.poll() is None:
                     proc.terminate()
-        for thread in threads:
-            thread.join(10)
 
     print("\nSummary:")
     for (name, nb), status in results.items():

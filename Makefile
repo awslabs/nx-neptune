@@ -120,12 +120,20 @@ integ-test-graph-session: ## Run the graph session (4/8 s-NCU) integration test 
 # needs an existing graph. Pass extra options with ARGS, e.g.
 #   make nb-test NB=notebooks/bfs_demo.ipynb ARGS=--keep
 # Optional settings come from the file named by NB_ENV_FILE (see notebook_test/.env.example).
+#
+# Graphs the notebooks create get a public endpoint by default, because the runner usually
+# runs on a laptop outside the graph's VPC and cannot reach a private one. Access still
+# needs SigV4/IAM. Run inside the VPC with NETWORKX_PUBLIC_CONNECTIVITY=false make nb-test.
+# Deletion protection is off so the notebooks can delete the graphs they create.
 QUEUES ?= notebook_test/queues.toml
 NB ?=
+NETWORKX_PUBLIC_CONNECTIVITY ?= true
+NETWORKX_DELETION_PROTECTION ?= false
 
 .PHONY: nb-test
 nb-test:          ## Run the notebook queues (QUEUES=...), or one notebook (NB=...), against real AWS.
-	NETWORKX_PUBLIC_CONNECTIVITY=true NETWORKX_DELETION_PROTECTION=false \
+	NETWORKX_PUBLIC_CONNECTIVITY=$(NETWORKX_PUBLIC_CONNECTIVITY) \
+	NETWORKX_DELETION_PROTECTION=$(NETWORKX_DELETION_PROTECTION) \
 	$(ENV_PREFIX)python notebook_test/run_notebook.py $(if $(NB),$(NB),--queues $(QUEUES)) $(ARGS)
 
 # CloudFormation demo stack. Override on the command line,

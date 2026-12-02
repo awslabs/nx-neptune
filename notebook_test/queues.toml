@@ -2,8 +2,8 @@
 # Notebooks in one queue run one after another. Queues run at the same time.
 # Paths are relative to the repository root (where make runs).
 
-[queues.shared-graph]          # all clear and reload NETWORKX_GRAPH_ID, so one at a time
+[queues.shared-graph]          # uses NETWORKX_GRAPH_ID; add other notebooks that use it here
 notebooks = ["notebooks/bfs_demo.ipynb"]
 
-[queues.own-graphs]            # creates its own graphs
+[queues.own-graphs]            # creates its own graph session, so it can run alongside
 notebooks = ["notebooks/graph_session_projection.ipynb"]
