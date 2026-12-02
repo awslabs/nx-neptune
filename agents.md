@@ -155,6 +155,7 @@ Create `integ_test/graph_operations/test_algo_{algorithm_name}.py`:
   - Single node graph (edge case)
 - All algorithm calls use `backend=BACKEND` (supports toggling NX-native vs Neptune)
 - Run with: `NETWORKX_GRAPH_ID=g-xxxxx make integ-test`
+- Every integration test runs in the `shared-graph` group by default (`make integ-test-parallel` runs that group one test at a time). A module that creates its own graphs and never touches `NETWORKX_GRAPH_ID` can opt out with `pytestmark = pytest.mark.own_graph` (see `integ_test/conftest.py`)
 - These tests require a live Neptune Analytics instance — they are NOT run in CI by default
 
 #### Step 9: Update Package Exports

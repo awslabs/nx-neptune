@@ -10,6 +10,9 @@ from nx_neptune.clients.iam_client import split_s3_arn_to_bucket_and_path
 
 S3_BUCKET = os.environ.get("NETWORKX_S3_EXPORT_BUCKET_PATH")
 
+# Uses no graph, so it can run next to other tests (see integ_test/conftest.py).
+pytestmark = pytest.mark.own_graph
+
 
 class TestValidatePermissions:
 

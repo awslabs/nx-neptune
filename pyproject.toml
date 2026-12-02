@@ -119,6 +119,11 @@ target-version = ['py311', 'py312', 'py313']
 exclude = []
 
 
+[tool.pytest.ini_options]
+markers = [
+    "own_graph: integration test module that creates its own graphs and never touches NETWORKX_GRAPH_ID, so it runs outside the shared-graph group in parallel runs (integ_test/conftest.py)",
+]
+
 [tool.pip-licenses]
 ignore-packages = [
     # Following packge has no license info embedded on package level.

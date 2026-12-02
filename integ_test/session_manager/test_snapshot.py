@@ -12,9 +12,6 @@ import pytest
 
 from nx_neptune import NETWORKX_GRAPH_ID
 
-# Uses the shared graph, so it must not run next to the other tests that use it.
-pytestmark = pytest.mark.xdist_group("shared-graph")
-
 
 class TestSnapshotCreateAndDelete:
 

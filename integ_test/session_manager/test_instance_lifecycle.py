@@ -19,6 +19,9 @@ from nx_neptune import (
     stop_na_instance,
 )
 
+# Creates its own graphs, so it can run next to other tests (see integ_test/conftest.py).
+pytestmark = pytest.mark.own_graph
+
 
 class TestCreateAndDeleteInstance:
 
