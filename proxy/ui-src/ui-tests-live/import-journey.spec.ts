@@ -6,14 +6,15 @@ import { importConfig, loadLiveEnv, type ImportConfig } from "./config";
 //   -> see the projection's import status is complete -> see the graph AVAILABLE on the
 //   Graphs page -> delete it from the UI.
 // Every step asserts what the user sees. The API is never called to help a step along.
-// Graphs a failed run leaves behind are deleted by the teardown in global-setup.ts.
+// On failure: Graphs are deleted by the teardown in global-setup.ts.
 
 loadLiveEnv();
 const { config, missing } = importConfig();
 const skipReason = `Set ${missing.join(", ")} in the file named by E2E_ENV_FILE (see ui-tests-live/.env.example)`;
 
-const READY_TIMEOUT = 15 * 60_000; // an import can take minutes
-const DELETE_TIMEOUT = 15 * 60_000;
+const MINUTE_MS = 60_000; // Playwright timeouts are in milliseconds
+const READY_TIMEOUT = 15 * MINUTE_MS; // an import can take minutes
+const DELETE_TIMEOUT = 15 * MINUTE_MS;
 
 async function importJourney(page: Page, cfg: ImportConfig, opts: { memory: number; graphName: string }) {
   const runId = process.env.E2E_RUN_ID!;
