@@ -51,15 +51,21 @@ export default async function globalSetup() {
     stdio: ["ignore", "pipe", "pipe"],
   });
 
+  // The proxy's stderr can name AWS resources (error messages, tracebacks), so it is added to a
+  // setup error only when E2E_DEBUG=1.
   let stderrTail = "";
   child.stderr.on("data", (d) => (stderrTail = (stderrTail + d.toString()).slice(-2000)));
+  const proxyStderr = () =>
+    process.env.E2E_DEBUG === "1"
+      ? `\nProxy stderr (last 2,000 characters):\n${stderrTail}`
+      : "\nSet E2E_DEBUG=1 to include the proxy's stderr (it can contain resource names).";
 
   let launchUrl: string;
   try {
     launchUrl = await new Promise<string>((resolve, reject) => {
       let out = "";
       const timer = setTimeout(
-        () => reject(new Error(`The test proxy printed no launch URL in 60 s.\n${stderrTail}`)),
+        () => reject(new Error(`The test proxy printed no launch URL in 60 s.${proxyStderr()}`)),
         60_000,
       );
       const onData = (d: Buffer) => {
@@ -80,7 +86,7 @@ export default async function globalSetup() {
         reject(
           new Error(
             `The test proxy exited with code ${code}. Is port ${port} free, and is nx_neptune_proxy ` +
-              `installed for E2E_PYTHON?\n${stderrTail}`,
+              `installed for E2E_PYTHON?${proxyStderr()}`,
           ),
         );
       });

@@ -92,7 +92,7 @@ make ui-browser-live ARGS='-g "Graph sessions"'   # one test case only (ARGS als
 - The tests start their own proxy on `127.0.0.1:18080`, so a dev proxy on 8080 keeps working. They use a temporary database, so your saved projects are not touched. Set `E2E_PORT` (in the file or the shell) to change the port.
 - The test proxy only manages graphs named `nxp-e2e-*`. Public connectivity is on and deletion protection is off, as for `make dev`, so it can reach and delete its graphs.
 - One graph exists at a time. A graph a failed run leaves behind is deleted when the run ends. If cleanup cannot finish, it prints the run id to look for in the graph names.
-- The proxy token and your resource names are never printed.
+- The proxy token and your resource names are never printed. If the test proxy fails to start, set `E2E_DEBUG=1` to add its stderr to the error, which can contain resource names.
 - The tests wait up to 15 minutes for an import, so a run can take a while and costs real money. A run stops early if the Import page shows a red error box or a ✗ check list.
 - With `--headed`, leave the browser window alone, or the test fails (the graph is still cleaned up).
 - If the port is busy, the run fails instead of choosing another port.
