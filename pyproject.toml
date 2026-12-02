@@ -122,6 +122,7 @@ ignore-packages = [
     "dotenv", # BDS 3-Calause: https://github.com/theskumar/python-dotenv
     "ipykernel", # BSD 3-Clause
     "filelock", # Unlicense: https://github.com/tox-dev/filelock
+    "setuptools", # MIT: https://github.com/pypa/setuptools/blob/main/LICENSE
 
 ]
 
