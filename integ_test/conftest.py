@@ -17,15 +17,10 @@ from nx_neptune import NETWORKX_GRAPH_ID
 logger = logging.getLogger(__name__)
 
 
-# Parallel runs (pytest-xdist, `make integ-test`).
-#
-# Every test that reads or writes the one shared graph (NETWORKX_GRAPH_ID) joins the
-# "shared-graph" group. With `--dist loadgroup` the whole group runs on one worker, one test
-# after the other, because those tests clear and reload that graph. Tests outside the group
-# create their own graphs (unique names) and can run on any worker.
-#
-# A test joins the group when it lives under graph_operations/ (all of those use the shared
-# graph) or uses one of the fixtures below. Any other test that touches the shared graph needs
+# Parallel runs (`make integ-test-parallel`, pytest-xdist --dist loadgroup): tests in the
+# "shared-graph" group run one at a time on one worker, because they clear and reload
+# NETWORKX_GRAPH_ID. A test joins the group if it is under graph_operations/ or uses one of
+# the fixtures below. Mark any other test that uses the shared graph with
 # `pytestmark = pytest.mark.xdist_group("shared-graph")`.
 SHARED_GRAPH_GROUP = "shared-graph"
 _SHARED_GRAPH_DIR = "graph_operations"
