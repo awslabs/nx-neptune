@@ -17,7 +17,6 @@ const READY_TIMEOUT = 15 * MINUTE_MS; // an import can take minutes
 const DELETE_TIMEOUT = 15 * MINUTE_MS;
 
 async function importJourney(page: Page, cfg: ImportConfig, opts: { memory: number; graphName: string }) {
-  const runId = process.env.E2E_RUN_ID!;
 
   // Open the app with the proxy's per-run token (kept in the environment, never printed).
   await page.goto(process.env.E2E_LAUNCH_URL!);
@@ -61,7 +60,8 @@ async function importJourney(page: Page, cfg: ImportConfig, opts: { memory: numb
 
   // 5. The graph is listed as available.
   await page.getByRole("link", { name: "Graphs" }).click();
-  const row = page.getByRole("row", { name: new RegExp(runId) });
+  // Match this test's graph only: a graph left by an earlier failed test has the same run id.
+  const row = page.getByRole("row", { name: new RegExp(opts.graphName) });
   await expect(row).toContainText("AVAILABLE", { timeout: 2 * 60_000 });
 
   // 6. Delete it from the UI (this also cleans up after the test).
