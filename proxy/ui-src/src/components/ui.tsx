@@ -1,30 +1,28 @@
-import { clsx } from "clsx";
 import { type ComponentProps, useState } from "react";
 import { RefreshCw, Copy } from "lucide-react";
+import { Button as ShadcnButton } from "@/components/ui/button";
+import { Card as ShadcnCard } from "@/components/ui/card";
+import { Progress } from "@/components/ui/progress";
+import { cn } from "@/lib/utils";
+
+// Wrappers over the shadcn components in ./ui/. Customize here, not in ./ui/,
+// so `npx shadcn add <name> --overwrite` can apply upstream fixes.
+
+const buttonVariant = { primary: "default", secondary: "outline", ghost: "ghost" } as const;
 
 export function Button({
   variant = "primary",
-  className,
   ...props
-}: ComponentProps<"button"> & { variant?: "primary" | "secondary" | "ghost" }) {
-  return (
-    <button
-      className={clsx(
-        "inline-flex items-center justify-center gap-2 rounded-md px-4 py-2 text-sm font-medium transition-colors disabled:opacity-50 disabled:pointer-events-none",
-        variant === "primary" && "bg-blue-600 text-white hover:bg-blue-700",
-        variant === "secondary" && "border border-gray-300 bg-white text-gray-700 hover:bg-gray-50",
-        variant === "ghost" && "text-gray-600 hover:bg-gray-100",
-        className,
-      )}
-      {...props}
-    />
-  );
+}: ComponentProps<"button"> & { variant?: keyof typeof buttonVariant }) {
+  // size "lg" (h-9) keeps the 36px height the pages were laid out for.
+  return <ShadcnButton variant={buttonVariant[variant]} size="lg" {...props} />;
 }
 
 export function Select({ className, ...props }: ComponentProps<"select">) {
+  // Stays native: the Playwright tests drive it with selectOption().
   return (
     <select
-      className={clsx(
+      className={cn(
         "w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm shadow-sm focus:border-blue-500 focus:ring-1 focus:ring-blue-500 disabled:bg-gray-100 disabled:text-gray-500",
         className,
       )}
@@ -37,34 +35,29 @@ export function ProgressBar({ value, label }: { value: number; label?: string })
   return (
     <div className="space-y-1">
       {label && <p className="text-xs text-gray-500">{label}</p>}
-      <div className="h-2 w-full overflow-hidden rounded-full bg-gray-200">
-        <div
-          className="h-full rounded-full bg-blue-600 transition-all duration-300"
-          style={{ width: `${Math.min(100, value)}%` }}
-        />
-      </div>
+      <Progress value={Math.min(100, value)} className="h-2" />
     </div>
   );
 }
 
 export function Card({ className, ...props }: ComponentProps<"div">) {
-  return (
-    <div
-      className={clsx("rounded-lg border border-gray-200 bg-white p-6 shadow-sm", className)}
-      {...props}
-    />
-  );
+  // The pages put content straight into Card (no CardContent), so keep the old
+  // p-6 padding and block-like spacing. overflow-visible lets dropdowns inside a
+  // card (Projects > Import) show; pages that want clipping pass overflow-hidden.
+  return <ShadcnCard className={cn("gap-0 overflow-visible p-6", className)} {...props} />;
 }
 
 export function RefreshButton({ onClick }: { onClick: () => void }) {
   const [spinning, setSpinning] = useState(false);
   return (
-    <button
+    <ShadcnButton
+      variant="ghost"
+      size="icon"
+      aria-label="Refresh"
       onClick={() => { setSpinning(true); onClick(); setTimeout(() => setSpinning(false), 500); }}
-      className="rounded p-2 text-gray-500 hover:bg-gray-100"
     >
-      <RefreshCw className={`h-4 w-4 transition-transform duration-500 ${spinning ? "rotate-180" : ""}`} />
-    </button>
+      <RefreshCw className={cn("size-4 transition-transform duration-500", spinning && "rotate-180")} />
+    </ShadcnButton>
   );
 }
 
@@ -72,7 +65,7 @@ export function CopyButton({ text, label = "Copy" }: { text: string; label?: str
   const [copied, setCopied] = useState(false);
   return (
     <Button variant="ghost" onClick={() => { navigator.clipboard.writeText(text); setCopied(true); setTimeout(() => setCopied(false), 1500); }}>
-      <Copy className="h-3 w-3" /> {copied ? "Copied!" : label}
+      <Copy className="size-3" /> {copied ? "Copied!" : label}
     </Button>
   );
 }
