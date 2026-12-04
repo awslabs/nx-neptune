@@ -74,7 +74,7 @@ packaging==26.4
     #   black
     #   pytest
     #   virtualenv
-pandas==3.1.1
+pandas==3.1.2
     # via nx-neptune (pyproject.toml)
 pathspec==1.1.1
     # via
