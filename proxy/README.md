@@ -80,24 +80,6 @@ again: this restarts both containers, and the proxy prints a new launch URL.
 | `make up-ge` | Start only Graph Explorer |
 | `make test` | Build the UI, then run the tests |
 
-### Stable token for local development (`NX_DEBUG`)
-
-Because the token is regenerated on every process start, the launch URL changes each time you restart the server. For local development you can set `NX_DEBUG` to reuse a fixed, well-known token instead:
-
-```bash
-NX_DEBUG=1 make dev
-```
-
-Accepted truthy values (case-insensitive): `1`, `true`, `yes`, `on`. When enabled, the token is always:
-
-```
-http://127.0.0.1:8080/?token=nx-debug-local-token
-```
-
-This lets you bookmark the launch URL and survive restarts without copying a new token each time.
-
-> ⚠️ **Local development only.** `NX_DEBUG` swaps the random per-run token for a hardcoded string, so anyone who knows it can call the API. The server logs a warning at startup when it's enabled. Never set `NX_DEBUG` in shared or production environments.
-
 ## Architecture
 
 - **Backend**: FastAPI (Python) — manages projections, executes Athena queries, orchestrates Neptune graph lifecycle
@@ -170,7 +152,6 @@ When using the Vite dev server (`npm run dev`), open the proxy launch URL with t
 | `LOG_LEVEL` | `info` | Logging level |
 | `GE_PORT` | `443` | Host port for Graph Explorer (`make up`, `make up-ge`), published on `127.0.0.1`. `make up` builds the UI with the matching link; with `make dev`, build it with `VITE_GRAPH_EXPLORER_URL=https://localhost:<port>/explorer make ui` |
 | `NX_NEPTUNE_DB_PATH` | `~/.nx-neptune/proxy.db` | SQLite database path |
-| `NX_DEBUG` | *(unset)* | When truthy (`1`/`true`/`yes`/`on`), use a fixed access token (`nx-debug-local-token`) instead of a random per-run one, giving a stable launch URL. **Local development only** — see [Access token](#access-token). |
 | `BEDROCK_MODEL` | `us.anthropic.claude-sonnet-5-5` | Default Bedrock model ID (cross-region inference profile) for the AI assistant agent pipeline. Overridable per request via the chat panel's model selector. |
 | `BEDROCK_REGION` | *(falls back to `AWS_DEFAULT_REGION`/`AWS_REGION`)* | AWS region for Bedrock calls, if Bedrock runs in a different region than Athena/Neptune. |
 | `BEDROCK_AGENT_ROLE_ARN` | *(unset → uses the proxy's process role)* | Optional scoped, **read-only** IAM role for the AI assistant's agent path (spec §9.11). When set, the proxy assumes it via STS and runs the agent's Bedrock/Athena calls under the resulting short-lived credentials, so "the agent can only read/propose" holds at the AWS layer. Set this in any environment where the proxy's own role carries write/destructive permissions. |
