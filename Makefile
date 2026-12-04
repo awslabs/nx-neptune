@@ -193,6 +193,36 @@ license-check:             ## Perform license check on core dependencies
 	$(ENV_PREFIX)pip install -e . pip-licenses
 	$(ENV_PREFIX)pip-licenses
 
+.PHONY: audit
+audit:            ## Scan the pinned dependencies for known vulnerabilities.
+    # Audits the LOCK FILES rather than the installed environment, so the result
+    # is what a user actually gets. `--no-deps` is correct here and not a
+    # shortcut: pip-compile has already resolved everything, so every line is
+    # pinned, and resolving again would reach the network and could audit a
+    # version nobody installs.
+	@echo "dependency audit ..."
+	$(ENV_PREFIX)pip install "pip-audit>=2.7,<3"
+	$(ENV_PREFIX)pip-audit --no-deps --progress-spinner off -r requirements.txt
+	$(ENV_PREFIX)pip-audit --no-deps --progress-spinner off -r requirements-dev.txt
+
+.PHONY: secret-scan
+secret-scan:      ## Scan the working tree for committed secrets (needs gitleaks).
+    # Install with `brew install gitleaks`, or from the releases page. CI pins a
+    # version and verifies its checksum; a developer's own install is fine for
+    # the same scan.
+    #
+    # `--redact` so a finding is never printed in full: these logs end up in
+    # pull requests and terminals, and repeating a secret is a second
+    # disclosure. Run `gitleaks dir . --no-banner` yourself when you need to see
+    # the value in order to fix it.
+	@command -v gitleaks >/dev/null 2>&1 || { \
+		echo "gitleaks not found. Install it with 'brew install gitleaks' or from"; \
+		echo "https://github.com/gitleaks/gitleaks/releases, then re-run."; \
+		exit 1; \
+	}
+	@echo "secret scan ..."
+	gitleaks dir . --no-banner --redact
+
 .PHONY: clear-notebook-output
 clear-notebook-output:             ## Clear notebook output cells
 	@echo "Clear notebook output cells ..."

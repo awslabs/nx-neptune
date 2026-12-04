@@ -1,0 +1,90 @@
+# Security scanning: known-vulnerable dependencies, and committed secrets.
+#
+# WHAT THIS DOES NOT DUPLICATE. Static analysis is already covered — CodeQL runs
+# on this repository through GitHub's default setup, over python, java-kotlin,
+# javascript-typescript and actions, on main and on every pull request. Adding a
+# CodeQL workflow here would require disabling that setup first, and the two
+# conflict. Dependabot likewise already opens update pull requests for all six
+# ecosystems.
+#
+# WHAT WAS MISSING, and is what these two jobs add:
+#
+#   1. Dependabot ALERTS you; it does not fail a build. Nothing stopped a pull
+#      request that pinned a dependency with a known CVE.
+#   2. Nothing looked for a committed secret. GitHub's own secret scanning and
+#      push protection are best-effort and must not be the only control.
+name: Security
+
+permissions:
+  contents: read
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+  # WEEKLY, which matters more here than on the other workflows: a CVE is
+  # published against a dependency that has not changed, so a scan that only
+  # runs on a code change will not see it. Monday morning, so somebody is around
+  # to look at a red build.
+  schedule:
+    - cron: '17 6 * * 1'
+
+  workflow_dispatch:
+
+jobs:
+  dependency-audit:
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: [3.11]
+        os: [ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      # Audits the LOCK FILES, not a resolved environment, which is what makes
+      # the result reproducible: `lock-check` in the CI workflow already proves
+      # requirements.txt and requirements-dev.txt match pyproject.toml, so what
+      # is audited here is exactly what a user installs.
+      - name: Audit pinned dependencies
+        run: make audit
+
+  secret-scan:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # THE BINARY IS PINNED BY VERSION AND VERIFIED BY CHECKSUM, rather than
+      # using gitleaks-action: the action requires a licence key for
+      # organisation-owned repositories, while the CLI itself is MIT. Pinning
+      # the hash and not only the version means a replaced release asset fails
+      # the job instead of running unreviewed code in CI.
+      - name: Install gitleaks
+        env:
+          GITLEAKS_VERSION: 8.30.1
+          GITLEAKS_SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
+        run: |
+          set -euo pipefail
+          archive="gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          curl -fsSL -o "$archive" \
+            "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/${archive}"
+          echo "${GITLEAKS_SHA256}  ${archive}" | sha256sum --check --strict
+          tar -xzf "$archive" gitleaks
+          install -m 0755 gitleaks /usr/local/bin/gitleaks
+          gitleaks version
+
+      # Runs the same Makefile target a developer runs, so there is one
+      # definition of what "scan" means and the local and CI results cannot
+      # drift. `--redact` is not optional: a CI log on a public repository is
+      # itself public, and printing a found secret would be a second disclosure.
+      - name: Scan for committed secrets
+        run: make secret-scan
