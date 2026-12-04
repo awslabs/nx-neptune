@@ -115,14 +115,14 @@ ui-src/
 │   └── index.css           # Tailwind
 ├── package.json
 ├── vite.config.ts          # Build config + dev proxy
-├── tailwind.config.ts
 └── tsconfig.json
 ```
 
 ## Stack
 
 - React 19
-- Tailwind CSS 3
+- Tailwind CSS 4 (Vite plugin)
+- shadcn/ui on Radix (`components.json`; copied components go in `src/components/ui/`)
 - Lucide icons
 - React Router 7
 - Vite 6
