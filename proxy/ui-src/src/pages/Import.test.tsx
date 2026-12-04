@@ -93,7 +93,12 @@ describe("Import action reasons", () => {
   beforeEach(() => {
     Object.values(api).forEach((m) => m.mockReset());
     api.config.mockResolvedValue({ graph_prefix: "nxp-", region: "us-west-2" });
-    api.catalogs.mockResolvedValue({ catalogs: ["AwsDataCatalog"] });
+    // `{ name, status }`, matching metadata.catalogs(). Bare strings left
+    // every `<option key={c.name}>` with an undefined key, so React warned
+    // about duplicate keys and the catalog dropdown rendered blank.
+    api.catalogs.mockResolvedValue({
+      catalogs: [{ name: "AwsDataCatalog", status: "ACTIVE" }],
+    });
     api.databases.mockResolvedValue({ databases: ["db"] });
     api.buckets.mockResolvedValue({ buckets: ["bucket"] });
     api.projects.mockResolvedValue([{ id: "proj-1", name: "P", status: "active" }]);
