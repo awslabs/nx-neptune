@@ -14,8 +14,7 @@ dist/
 downloads/
 eggs/
 .eggs/
-lib/
-!proxy/ui-src/src/lib/
+/lib/
 lib64/
 parts/
 sdist/
