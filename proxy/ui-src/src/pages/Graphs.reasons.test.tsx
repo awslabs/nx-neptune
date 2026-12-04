@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { act, render, screen, waitFor } from "@testing-library/react";
+import { settleRequests } from "../test/settle";
 
 /**
  * The Graphs page's own share of the "silent disabled controls / blanking
@@ -20,10 +21,20 @@ const graphSummary = vi.fn();
 const getActions = vi.fn();
 const perform = vi.fn();
 
+// A STABLE tuple, deliberately. Returning `new URLSearchParams()` from the mock
+// hands back a fresh object on every render, so an effect keyed on
+// `[searchParams]` re-runs forever — the real `useSearchParams` returns a stable
+// reference. That loop is what produced the "update not wrapped in act(...)"
+// warnings, and it made a bare `act()` after mount hang.
+const SEARCH_PARAMS: [URLSearchParams, () => void] = [
+  new URLSearchParams(''),
+  () => {},
+];
+
 vi.mock("react-router", () => ({
   NavLink: ({ children }: { children?: unknown }) => <>{children}</>,
   useNavigate: () => vi.fn(),
-  useSearchParams: () => [new URLSearchParams(), vi.fn()],
+  useSearchParams: () => SEARCH_PARAMS,
 }));
 
 vi.mock("../api", () => ({
@@ -42,7 +53,10 @@ vi.mock("../api", () => ({
 async function renderGraphs() {
   vi.resetModules();
   const { Graphs } = await import("./Graphs");
-  return render(<Graphs />);
+  const result = render(<Graphs />);
+  // Graphs fires config, graphs, then a summary and an action list per row.
+  await settleRequests();
+  return result;
 }
 
 const graph = (status: string) => ({

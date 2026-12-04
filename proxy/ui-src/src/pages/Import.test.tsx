@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
+import { settleRequests } from "../test/settle";
 import userEvent from "@testing-library/user-event";
 
 /**
@@ -26,8 +27,18 @@ const api = {
   execute: vi.fn(),
 };
 
+// A STABLE tuple, deliberately. Returning `new URLSearchParams()` from the mock
+// hands back a fresh object on every render, so an effect keyed on
+// `[searchParams]` re-runs forever — the real `useSearchParams` returns a stable
+// reference. That loop is what produced the "update not wrapped in act(...)"
+// warnings, and it made a bare `act()` after mount hang.
+const SEARCH_PARAMS: [URLSearchParams, () => void] = [
+  new URLSearchParams('?projection=p-1'),
+  () => {},
+];
+
 vi.mock("react-router", () => ({
-  useSearchParams: () => [new URLSearchParams("?projection=p-1"), vi.fn()],
+  useSearchParams: () => SEARCH_PARAMS,
 }));
 
 vi.mock("../api", () => ({
@@ -70,7 +81,12 @@ const PROJECTION = {
 async function renderImport() {
   vi.resetModules();
   const { Import } = await import("./Import");
-  return render(<Import />);
+  const result = render(<Import />);
+  // Import fires config, catalogs, databases, buckets, projects, list, get and
+  // getQueries on mount. Without settling them here, the ones no assertion
+  // waits on resolve after the test body ends.
+  await settleRequests();
+  return result;
 }
 
 describe("Import action reasons", () => {
