@@ -10,6 +10,7 @@ vi.mock("../api", () => ({
 }));
 
 import { graphActions, metadata, projection, projectApi, type Projection } from "../api";
+import { AssistantProvider } from "../assistant/context";
 import { Projections } from "./Projections";
 
 function makeProjection(id: string, graphId: string): Projection {
@@ -29,7 +30,9 @@ function makeProjection(id: string, graphId: string): Projection {
 async function renderAndSettle() {
   render(
     <MemoryRouter>
-      <Projections />
+      <AssistantProvider>
+        <Projections />
+      </AssistantProvider>
     </MemoryRouter>,
   );
   // Wait for load() to reach the per-graph actions, then let the summary step finish.
