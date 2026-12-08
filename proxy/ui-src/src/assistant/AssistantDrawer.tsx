@@ -117,7 +117,12 @@ export function AssistantDrawer() {
 
       <div ref={scrollRef} className="flex-1 min-h-0 space-y-3 overflow-y-auto px-4 py-3">
         {chat.map((m, i) => (
-          <div key={i} className={clsx("flex gap-2", m.role === "user" && "flex-row-reverse")}>
+          <div
+            key={i}
+            data-testid="chat-message"
+            data-role={m.role}
+            className={clsx("flex gap-2", m.role === "user" && "flex-row-reverse")}
+          >
             <div
               className={clsx(
                 "mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full",
@@ -207,6 +212,7 @@ export function AssistantDrawer() {
 
       <div className="flex shrink-0 items-center gap-2 border-t border-purple-200 px-4 py-3">
         <input
+          aria-label="Message the assistant"
           className="flex-1 rounded-md border border-gray-300 px-3 py-2 text-sm shadow-sm focus:border-purple-500 focus:ring-1 focus:ring-purple-500"
           placeholder='e.g. "get the page rank from all malware in my database"'
           value={input}

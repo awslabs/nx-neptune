@@ -722,7 +722,7 @@ export function Import() {
     return (
       <ul className="mt-2 space-y-1">
         {checks.map((c, i) => (
-          <li key={i} className="flex items-center gap-2 text-sm">
+          <li key={i} data-testid="check" data-passed={c.passed} className="flex items-center gap-2 text-sm">
             <span className={c.passed ? "text-green-600" : "text-red-600"}>{c.passed ? "✓" : "✗"}</span>
             <span className="font-medium">{c.check}</span>
             {c.message && <span className="text-gray-500">— {c.message}</span>}
