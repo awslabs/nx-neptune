@@ -325,6 +325,7 @@ class TestCheckAthenaQuery:
         result = check_athena_query("SELECT * FROM t", "mydb", "s3://output/")
         assert result.passed is True
         assert "1 query" in result.message
+        assert result.columns == ["~id", "name"]
 
     @patch("nx_neptune.validators.wait_until_all_complete")
     def test_query_fails(self, mock_wait, mock_factory):
