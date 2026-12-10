@@ -1,4 +1,5 @@
 import { render, screen } from "@testing-library/react";
+import { settleRequests } from "../test/settle";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("../api", () => ({
@@ -44,6 +45,7 @@ describe("Graphs summaries", () => {
 
     render(<Graphs />);
     await screen.findByText("nxp-demo");
+    await settleRequests();
 
     expect(metadata.graphSummary).toHaveBeenCalledTimes(calls);
     if (calls) {
@@ -66,6 +68,7 @@ describe("Graphs summaries", () => {
 
     render(<Graphs />);
     await screen.findByText("nxp-tiny");
+    await settleRequests();
 
     expect(metadata.graphSummary).toHaveBeenCalledTimes(1);
     expect(metadata.graphSummary).toHaveBeenCalledWith("g-big");
