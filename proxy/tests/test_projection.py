@@ -210,6 +210,98 @@ async def test_validate_query(mock_check, client):
     assert resp.json()["valid"] is True
 
 
+def _query_result(passed=True, columns=None):
+    r = MagicMock()
+    r.passed = passed
+    r.message = ""
+    r.columns = columns
+    return r
+
+
+async def _validate_with(client, mock_check, body_extra, node_results, edge=False):
+    mock_check.side_effect = node_results + ([_query_result()] if edge else [])
+    create_resp = await client.post(
+        "/api/v0/projection", json={**SAMPLE_BODY(), **body_extra}
+    )
+    pid = create_resp.json()["id"]
+    await client.put(
+        f"/api/v0/projection/{pid}/queries",
+        json={
+            "node_queries": [{"sql": f"SELECT {i}"} for i in range(len(node_results))],
+            "edge_queries": [{"sql": "SELECT e"}] if edge else [],
+        },
+    )
+    resp = await client.post(f"/api/v0/projection/{pid}/validate-query")
+    assert resp.status_code == 200
+    body = resp.json()
+    vector = [c for c in body["checks"] if c["check"] == "vector_column"]
+    return body, vector
+
+
+@pytest.mark.asyncio
+@patch("nx_neptune_proxy.routers.projection.check_athena_query")
+async def test_vector_column_present_with_dimension_passes(mock_check, client):
+    # The column may come from any node query, not every one.
+    body, vector = await _validate_with(
+        client,
+        mock_check,
+        {"vector_dimension": 3},
+        [
+            _query_result(columns=["~id", "name"]),
+            _query_result(columns=["~id", "embedding:vector"]),
+        ],
+        edge=True,
+    )
+    assert body["valid"] is True
+    assert vector[0]["passed"] is True
+
+
+@pytest.mark.asyncio
+@patch("nx_neptune_proxy.routers.projection.check_athena_query")
+async def test_dimension_without_vector_column_fails(mock_check, client):
+    body, vector = await _validate_with(
+        client,
+        mock_check,
+        {"vector_dimension": 3},
+        [_query_result(columns=["~id", "name"])],
+    )
+    assert body["valid"] is False
+    assert "no node query returns" in vector[0]["message"]
+
+
+@pytest.mark.asyncio
+@patch("nx_neptune_proxy.routers.projection.check_athena_query")
+async def test_vector_column_without_dimension_fails(mock_check, client):
+    body, vector = await _validate_with(
+        client,
+        mock_check,
+        {},
+        [_query_result(columns=["~id", "embedding:vector"])],
+    )
+    assert body["valid"] is False
+    assert "no vector dimension" in vector[0]["message"]
+
+
+@pytest.mark.asyncio
+@patch("nx_neptune_proxy.routers.projection.check_athena_query")
+async def test_no_dimension_no_vector_column_adds_no_check(mock_check, client):
+    body, vector = await _validate_with(
+        client, mock_check, {}, [_query_result(columns=["~id"])]
+    )
+    assert body["valid"] is True
+    assert vector == []
+
+
+@pytest.mark.asyncio
+@patch("nx_neptune_proxy.routers.projection.check_athena_query")
+async def test_failed_node_query_skips_vector_check(mock_check, client):
+    body, vector = await _validate_with(
+        client, mock_check, {"vector_dimension": 3}, [_query_result(passed=False)]
+    )
+    assert body["valid"] is False
+    assert vector == []
+
+
 # --- Preview ---
 
 

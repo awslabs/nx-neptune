@@ -42,10 +42,14 @@ class CheckResult:
     check_name: str
     passed: bool
     message: str
+    # Column names a passing query returned, for callers that check across queries.
+    columns: Optional[list[str]] = None
 
     @classmethod
-    def ok(cls, check: str, msg: str) -> "CheckResult":
-        return cls(check, True, msg)
+    def ok(
+        cls, check: str, msg: str, columns: Optional[list[str]] = None
+    ) -> "CheckResult":
+        return cls(check, True, msg, columns)
 
     @classmethod
     def fail(cls, check: str, msg: str) -> "CheckResult":
@@ -280,6 +284,7 @@ def check_athena_query(
         return CheckResult.ok(
             "athena_query",
             f"{len(queries)} query(ies) valid. Columns: {', '.join(set(combined))}",
+            columns=combined,
         )
     except ClientError as e:
         return CheckResult.fail("athena_query", str(e))
