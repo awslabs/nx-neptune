@@ -4,6 +4,7 @@
 import logging
 import os
 
+from botocore.exceptions import ClientError
 from fastapi import APIRouter, HTTPException, Query
 from nx_neptune.clients.client_factory import ClientFactory
 from nx_neptune.instance_management import (
@@ -31,6 +32,12 @@ from nx_neptune_proxy.utils.aws_helper import (
 router = APIRouter(prefix="/api/v0/metadata", tags=["metadata"])
 
 logger = logging.getLogger(__name__)
+
+_ACCESS_DENIED_CODES = {
+    "AccessDeniedException",
+    "AccessDenied",
+    "UnauthorizedOperation",
+}
 
 
 #
@@ -87,9 +94,11 @@ def list_athena_catalogs():
             if c.get("FederatedCatalog") and name and name not in seen:
                 seen.add(name)
                 catalogs.append({"name": name, "status": "CREATE_COMPLETE"})
-    except Exception:
+    except ClientError as e:
         # Missing glue:GetCatalogs permission must not break the dropdown.
-        logger.warning("Could not list Glue federated catalogs", exc_info=True)
+        if e.response.get("Error", {}).get("Code") not in _ACCESS_DENIED_CODES:
+            raise
+        logger.warning("Not authorized to list Glue federated catalogs: %s", e)
     return {"catalogs": catalogs}
 
 
