@@ -165,3 +165,98 @@ describe("Import action reasons", () => {
   // Execute and assert mid-import did not reach a polling state in jsdom and
   // was removed rather than left passing vacuously.
 });
+
+describe("Import vector dimension", () => {
+  // Resolve the projection the page loads, with the given overrides.
+  function loadProjection(overrides: Record<string, unknown> = {}) {
+    const p = { ...PROJECTION, ...overrides };
+    api.list.mockResolvedValue([p]);
+    api.get.mockResolvedValue(p);
+    api.update.mockResolvedValue(p);
+    api.status.mockResolvedValue(p);
+  }
+
+  async function field() {
+    return waitFor(() => screen.getByLabelText(/Vector Dimension/));
+  }
+
+  beforeEach(() => {
+    Object.values(api).forEach((m) => m.mockReset());
+    api.config.mockResolvedValue({ graph_prefix: "nxp-", region: "us-west-2" });
+    api.catalogs.mockResolvedValue({
+      catalogs: [{ name: "AwsDataCatalog", status: "ACTIVE" }],
+    });
+    api.databases.mockResolvedValue({ databases: ["db"] });
+    api.buckets.mockResolvedValue({ buckets: ["bucket"] });
+    api.projects.mockResolvedValue([{ id: "proj-1", name: "P", status: "active" }]);
+    api.saveQueries.mockResolvedValue({});
+    api.getQueries.mockResolvedValue({ node_queries: [], edge_queries: [] });
+    loadProjection();
+  });
+
+  it("is empty and editable when the projection has no vector dimension", async () => {
+    await renderImport();
+
+    const input = await field();
+    expect(input).toHaveValue("");
+    expect(input).toBeEnabled();
+  });
+
+  it("shows the saved dimension", async () => {
+    loadProjection({ vector_dimension: 1536 });
+
+    await renderImport();
+
+    await waitFor(async () => expect(await field()).toHaveValue("1536"));
+  });
+
+  it.each([
+    ["0", /between 1 and 65536/],
+    ["65537", /between 1 and 65536/],
+    ["abc", /whole number/],
+    ["-5", /whole number/],
+    ["1.5", /whole number/],
+  ])("rejects %s", async (text, message) => {
+    await renderImport();
+
+    const input = await field();
+    await userEvent.type(input, text);
+
+    expect(input).toHaveAttribute("aria-invalid", "true");
+    expect(screen.getByText(message)).toBeInTheDocument();
+  });
+
+  it.each(["1", "1536", "65536"])("accepts %s", async (text) => {
+    await renderImport();
+
+    const input = await field();
+    await userEvent.type(input, text);
+
+    expect(input).toHaveAttribute("aria-invalid", "false");
+  });
+
+  it("blocks Execute and names the field when the value is invalid", async () => {
+    api.getQueries.mockResolvedValue({
+      node_queries: [{ id: "n1", sql: "SELECT 1", position: 0 }],
+      edge_queries: [],
+    });
+    await renderImport();
+
+    await userEvent.type(await field(), "0");
+    await userEvent.click(screen.getByRole("button", { name: /Execute/ }));
+
+    expect(await screen.findByText(/Vector Dimension: Must be between/)).toBeInTheDocument();
+    expect(api.execute).not.toHaveBeenCalled();
+  });
+
+  it("locks the field once the projection has a graph", async () => {
+    loadProjection({ graph_id: "g-abc", vector_dimension: 1536, status: "complete" });
+
+    await renderImport();
+
+    const input = await field();
+    await waitFor(() => expect(input).toBeDisabled());
+    expect(input).toHaveValue("1536");
+    expect(screen.getByText(/already has a graph/)).toBeInTheDocument();
+  });
+});
