@@ -166,7 +166,7 @@ The `to_embedding_entries` and `push_to_s3_vector` helpers in `nx_neptune.utils`
 The [proxy UI](/nx-neptune/proxy/setup/) also lists catalogs, databases, tables, buckets and graph summaries, which needs:
 
 - `athena:ListDataCatalogs`
-- `glue:GetCatalogs` (lists Glue federated catalogs, such as data sources created from the Athena console. Without it, only Athena data catalogs appear.)
+- `glue:GetCatalogs` (optional: lists Glue federated catalogs, such as data sources created from the Athena console. Without it, only Athena data catalogs appear.)
 - `athena:ListDatabases`
 - `athena:GetDatabase`
 - `athena:ListTableMetadata`
