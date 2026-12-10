@@ -70,7 +70,7 @@ def get_config():
 def list_athena_catalogs():
     """List Athena data catalogs plus Glue federated catalogs.
 
-    Data sources created from the current Athena console (e.g. MySQL/StarRocks)
+    Data sources created from the current Athena console (e.g. MySQL)
     are registered as Glue federated catalogs and are not returned by
     ``athena.list_data_catalogs``.
     """
