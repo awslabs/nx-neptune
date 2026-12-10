@@ -35,9 +35,7 @@ def _graph_config(projection: Projection) -> dict:
     the projection sets an embedding dimension."""
     config: dict = {"provisionedMemory": projection.graph_memory_gb}
     if projection.vector_dimension:
-        config["vectorSearchConfiguration"] = {
-            "dimension": projection.vector_dimension
-        }
+        config["vectorSearchConfiguration"] = {"dimension": projection.vector_dimension}
     return config
 
 

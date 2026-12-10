@@ -83,14 +83,20 @@ class TestExportImport:
 
         imported = await client.post("/api/v0/project/import", content=exported.content)
         assert imported.status_code == 201
-        new = [pr for pr in store.list() if pr.project_id == imported.json()["imported"]["id"]]
+        new = [
+            pr
+            for pr in store.list()
+            if pr.project_id == imported.json()["imported"]["id"]
+        ]
         assert [pr.vector_dimension for pr in new] == [384]
 
 
 def test_migration_adds_column_to_an_old_database():
     conn = sqlite3.connect(":memory:")
     conn.row_factory = sqlite3.Row
-    conn.execute("CREATE TABLE projections (id TEXT PRIMARY KEY, graph_memory_gb INTEGER)")
+    conn.execute(
+        "CREATE TABLE projections (id TEXT PRIMARY KEY, graph_memory_gb INTEGER)"
+    )
     _migrate_projections(conn)
     _migrate_projections(conn)  # idempotent
     cols = {r["name"] for r in conn.execute("PRAGMA table_info(projections)")}
@@ -136,7 +142,10 @@ def _session(mock_sm_cls):
 @pytest.mark.parametrize(
     "dimension, expected",
     [
-        (384, {"provisionedMemory": 16, "vectorSearchConfiguration": {"dimension": 384}}),
+        (
+            384,
+            {"provisionedMemory": 16, "vectorSearchConfiguration": {"dimension": 384}},
+        ),
         (None, {"provisionedMemory": 16}),
     ],
 )
