@@ -154,7 +154,6 @@ def validate_query(projection_id: str):
             database=p.database,
             output_location=p.s3_staging_bucket,
             query_type=query_type,
-            vector_dimension=p.vector_dimension,
         )
         checks.append(
             {"check": label, "passed": result.passed, "message": result.message}

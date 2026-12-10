@@ -222,68 +222,14 @@ def wrap_with_limit(query: str, limit: int) -> str:
     return f"{stripped} LIMIT {limit}"
 
 
-VECTOR_COLUMN = "embedding:vector"
-
-
-def _vector_length(value: str) -> int:
-    """Count the numbers in an embedding value such as "0.1;0.2" or "[0.1, 0.2]"."""
-    items = [v for v in re.split(r"[;,]", value.strip().strip("[]")) if v.strip()]
-    return len(items)
-
-
-def _check_vector_dimension(
-    athena, query: str, output_location: str, catalog: str, database: str, wanted: int
-) -> Optional[str]:
-    """Run the query for one row and compare its embedding length to ``wanted``.
-
-    Returns an error message, or None when the length matches or the query has no
-    rows to check.
-    """
-    exec_id = _execute_athena_query(
-        athena,
-        wrap_with_limit(query, 1),
-        output_location,
-        catalog=catalog,
-        database=database,
-    )
-    asyncio.run(
-        wait_until_all_complete(
-            [exec_id], TaskType.EXPORT_ATHENA_TABLE, athena, polling_interval=3
-        )
-    )
-    resp = athena.get_query_execution(QueryExecutionId=exec_id)
-    if get_query_state(resp) != "SUCCEEDED":
-        return f"Could not read a sample row: {get_query_failure_reason(resp)}"
-
-    results = athena.get_query_results(QueryExecutionId=exec_id, MaxResults=2)
-    rows = results["ResultSet"].get("Rows", [])
-    if len(rows) < 2:
-        return None
-    header = [c.get("VarCharValue", "") for c in rows[0]["Data"]]
-    cells = rows[1]["Data"]
-    index = header.index(VECTOR_COLUMN)
-    value = cells[index].get("VarCharValue") if index < len(cells) else None
-    if not value:
-        return None
-    actual = _vector_length(value)
-    if actual != wanted:
-        return f"'{VECTOR_COLUMN}' has {actual} values, but the vector dimension is {wanted}"
-    return None
-
-
 def check_athena_query(
     sql_query: str,
     database: str,
     output_location: str,
     catalog: str = "AwsDataCatalog",
     query_type: str = "node",
-    vector_dimension: Optional[int] = None,
 ) -> CheckResult:
-    """Validate SQL query by running with LIMIT 0 and checking required columns.
-
-    When ``vector_dimension`` is set, node queries that return an
-    ``embedding:vector`` column are also checked against it using one sample row.
-    """
+    """Validate SQL query by running with LIMIT 0 and checking required columns."""
     queries = [q.strip() for q in sql_query.split(";") if q.strip()]
     all_columns: list[list[str]] = []
 
@@ -329,16 +275,6 @@ def check_athena_query(
                         "athena_query",
                         f"Query {i+1} missing required '~id' column. Got: {', '.join(columns)}",
                     )
-
-        if vector_dimension and query_type != "edge":
-            for i, (q, columns) in enumerate(zip(queries, all_columns)):
-                if VECTOR_COLUMN not in columns:
-                    continue
-                problem = _check_vector_dimension(
-                    athena, q, output_location, catalog, database, vector_dimension
-                )
-                if problem:
-                    return CheckResult.fail("athena_query", f"Query {i+1}: {problem}")
 
         combined = [c for cols in all_columns for c in cols]
         return CheckResult.ok(
