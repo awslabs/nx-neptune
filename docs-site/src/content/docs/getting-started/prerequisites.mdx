@@ -166,6 +166,7 @@ The `to_embedding_entries` and `push_to_s3_vector` helpers in `nx_neptune.utils`
 The [proxy UI](/nx-neptune/proxy/setup/) also lists catalogs, databases, tables, buckets and graph summaries, which needs:
 
 - `athena:ListDataCatalogs`
+- `glue:GetCatalogs` (optional: lists Glue federated catalogs, such as data sources created from the Athena console. Without it, only Athena data catalogs appear.)
 - `athena:ListDatabases`
 - `athena:GetDatabase`
 - `athena:ListTableMetadata`
@@ -193,6 +194,7 @@ This policy combines graph management, S3 import/export, Athena, the import role
       "Effect": "Allow",
       "Action": [
         "athena:ListDataCatalogs",
+        "glue:GetCatalogs",
         "s3:ListAllMyBuckets"
       ],
       "Resource": "*"
@@ -357,7 +359,7 @@ This policy combines graph management, S3 import/export, Athena, the import role
 }
 ```
 
-`athena:ListDataCatalogs` and `s3:ListAllMyBuckets` don't support resource-level permissions, so they use `"*"`. With the Glue statement limited to your databases, the proxy UI lists only those databases, and validation fails early for tables in others. The import role also needs the trust statement in [Import role](#import-role), and read access to your source tables' buckets isn't included.
+`athena:ListDataCatalogs` and `s3:ListAllMyBuckets` don't support resource-level permissions, so they use `"*"`. `glue:GetCatalogs` uses `"*"` in the same statement. With the Glue statement limited to your databases, the proxy UI lists only those databases, and validation fails early for tables in others. The import role also needs the trust statement in [Import role](#import-role), and read access to your source tables' buckets isn't included.
 
 Several actions are authorized against more than one resource type, so a statement scoped to `graph/*` alone is not enough for them — the task and snapshot statements above cover the extra ARNs. Check the resource types for each action in the [Neptune Analytics service authorization reference](https://docs.aws.amazon.com/service-authorization/latest/reference/list_neptune-graph.html) before narrowing a statement.
 

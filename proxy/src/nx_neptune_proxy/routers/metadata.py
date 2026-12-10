@@ -4,8 +4,14 @@
 import logging
 import os
 
+from botocore.exceptions import ClientError
 from fastapi import APIRouter, HTTPException, Query
 from nx_neptune.clients.client_factory import ClientFactory
+from nx_neptune.instance_management import (
+    _MEMORY_SIZES,
+    _SESSION_MEMORY_SIZES,
+    graph_type_from_details,
+)
 from nx_neptune.utils.ttl_cache import TTLCache
 
 from nx_neptune_proxy.config import get_settings
@@ -22,15 +28,16 @@ from nx_neptune_proxy.utils.aws_helper import (
     assert_managed_graph,
     get_graph_or_exception,
 )
-from nx_neptune.instance_management import (
-    _MEMORY_SIZES,
-    _SESSION_MEMORY_SIZES,
-    graph_type_from_details,
-)
 
 router = APIRouter(prefix="/api/v0/metadata", tags=["metadata"])
 
 logger = logging.getLogger(__name__)
+
+_ACCESS_DENIED_CODES = {
+    "AccessDeniedException",
+    "AccessDenied",
+    "UnauthorizedOperation",
+}
 
 
 #
@@ -68,14 +75,31 @@ def get_config():
     response_model=CatalogsResponse,
 )
 def list_athena_catalogs():
-    """List all Athena data catalogs"""
-    client = ClientFactory().athena()
-    items = paginate_aws(client.list_data_catalogs, "DataCatalogsSummary")
-    return {
-        "catalogs": [
-            {"name": c["CatalogName"], "status": c.get("Status", "")} for c in items
-        ]
-    }
+    """List Athena data catalogs plus Glue federated catalogs.
+
+    Data sources created from the current Athena console (e.g. MySQL)
+    are registered as Glue federated catalogs and are not returned by
+    ``athena.list_data_catalogs``.
+    """
+    factory = ClientFactory()
+    items = paginate_aws(factory.athena().list_data_catalogs, "DataCatalogsSummary")
+    catalogs = [
+        {"name": c["CatalogName"], "status": c.get("Status", "")} for c in items
+    ]
+    seen = {c["name"] for c in catalogs}
+    try:
+        glue_items = paginate_aws(factory.glue().get_catalogs, "CatalogList")
+        for c in glue_items:
+            name = c.get("Name")
+            if c.get("FederatedCatalog") and name and name not in seen:
+                seen.add(name)
+                catalogs.append({"name": name, "status": "CREATE_COMPLETE"})
+    except ClientError as e:
+        # Missing glue:GetCatalogs permission must not break the dropdown.
+        if e.response.get("Error", {}).get("Code") not in _ACCESS_DENIED_CODES:
+            raise
+        logger.warning("Not authorized to list Glue federated catalogs: %s", e)
+    return {"catalogs": catalogs}
 
 
 @router.get(
