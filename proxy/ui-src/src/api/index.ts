@@ -107,6 +107,7 @@ export interface Projection {
   graph_id?: string;
   graph_endpoint?: string;
   graph_memory_gb: number;
+  vector_dimension?: number | null;
   s3_staging_bucket?: string;
   project_id: string;
   step?: string;
