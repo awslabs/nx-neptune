@@ -176,7 +176,15 @@ describe("Import vector dimension", () => {
     api.status.mockResolvedValue(p);
   }
 
+  // The field sits in a collapsed "Optional Configuration" section. Open it
+  // unless it opened itself (a saved dimension opens it).
   async function field() {
+    const toggle = await waitFor(() =>
+      screen.getByRole("button", { name: /Optional Configuration/ }),
+    );
+    if (toggle.getAttribute("aria-expanded") !== "true") {
+      await userEvent.click(toggle);
+    }
     return waitFor(() => screen.getByLabelText(/Vector Dimension/));
   }
 
@@ -192,6 +200,26 @@ describe("Import vector dimension", () => {
     api.saveQueries.mockResolvedValue({});
     api.getQueries.mockResolvedValue({ node_queries: [], edge_queries: [] });
     loadProjection();
+  });
+
+  it("keeps the field hidden until Optional Configuration is opened", async () => {
+    await renderImport();
+
+    const toggle = await waitFor(() =>
+      screen.getByRole("button", { name: /Optional Configuration/ }),
+    );
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByLabelText(/Vector Dimension/)).not.toBeInTheDocument();
+  });
+
+  it("opens Optional Configuration by itself when a dimension is saved", async () => {
+    loadProjection({ vector_dimension: 1536 });
+
+    await renderImport();
+
+    await waitFor(() =>
+      expect(screen.getByLabelText(/Vector Dimension/)).toHaveValue("1536"),
+    );
   });
 
   it("is empty and editable when the projection has no vector dimension", async () => {

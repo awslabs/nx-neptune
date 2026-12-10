@@ -210,6 +210,28 @@ async def test_validate_query(mock_check, client):
     assert resp.json()["valid"] is True
 
 
+@pytest.mark.asyncio
+@patch("nx_neptune_proxy.routers.projection.check_athena_query")
+async def test_validate_query_passes_vector_dimension(mock_check, client):
+    mock_result = MagicMock()
+    mock_result.passed = True
+    mock_result.message = ""
+    mock_check.return_value = mock_result
+
+    create_resp = await client.post(
+        "/api/v0/projection", json={**SAMPLE_BODY(), "vector_dimension": 1536}
+    )
+    pid = create_resp.json()["id"]
+    await client.put(
+        f"/api/v0/projection/{pid}/queries",
+        json={"node_queries": [{"sql": "SELECT id FROM nodes"}], "edge_queries": []},
+    )
+
+    resp = await client.post(f"/api/v0/projection/{pid}/validate-query")
+    assert resp.status_code == 200
+    assert mock_check.call_args.kwargs["vector_dimension"] == 1536
+
+
 # --- Preview ---
 
 
