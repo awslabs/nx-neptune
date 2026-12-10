@@ -6,6 +6,11 @@ import os
 
 from fastapi import APIRouter, HTTPException, Query
 from nx_neptune.clients.client_factory import ClientFactory
+from nx_neptune.instance_management import (
+    _MEMORY_SIZES,
+    _SESSION_MEMORY_SIZES,
+    graph_type_from_details,
+)
 from nx_neptune.utils.ttl_cache import TTLCache
 
 from nx_neptune_proxy.config import get_settings
@@ -21,11 +26,6 @@ from nx_neptune_proxy.utils import paginate_aws
 from nx_neptune_proxy.utils.aws_helper import (
     assert_managed_graph,
     get_graph_or_exception,
-)
-from nx_neptune.instance_management import (
-    _MEMORY_SIZES,
-    _SESSION_MEMORY_SIZES,
-    graph_type_from_details,
 )
 
 router = APIRouter(prefix="/api/v0/metadata", tags=["metadata"])

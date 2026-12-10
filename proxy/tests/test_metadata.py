@@ -101,7 +101,9 @@ async def test_list_catalogs_glue_failure_falls_back(mock_cf, client):
         "DataCatalogsSummary": [{"CatalogName": "AwsDataCatalog"}]
     }
     mock_cf.return_value.athena.return_value = mock_athena
-    mock_cf.return_value.glue.return_value.get_catalogs.side_effect = RuntimeError("denied")
+    mock_cf.return_value.glue.return_value.get_catalogs.side_effect = RuntimeError(
+        "denied"
+    )
 
     resp = await client.get("/api/v0/metadata/athena/catalogs")
     assert resp.status_code == 200
