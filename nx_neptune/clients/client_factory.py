@@ -19,6 +19,7 @@ from botocore.config import Config
 from .neptune_constants import (
     APP_ID_NX,
     SERVICE_ATHENA,
+    SERVICE_GLUE,
     SERVICE_IAM,
     SERVICE_NA,
     SERVICE_S3,
@@ -113,6 +114,14 @@ class ClientFactory:
                 service_name=SERVICE_ATHENA, **self._base_kwargs()
             )
         return self._clients[SERVICE_ATHENA]
+
+    def glue(self) -> BaseClient:
+        """Get or create the Glue client."""
+        if SERVICE_GLUE not in self._clients:
+            self._clients[SERVICE_GLUE] = boto3.client(
+                service_name=SERVICE_GLUE, **self._base_kwargs()
+            )
+        return self._clients[SERVICE_GLUE]
 
     def sts(self) -> BaseClient:
         """Get or create the STS client."""

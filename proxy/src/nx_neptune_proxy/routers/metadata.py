@@ -68,14 +68,29 @@ def get_config():
     response_model=CatalogsResponse,
 )
 def list_athena_catalogs():
-    """List all Athena data catalogs"""
-    client = ClientFactory().athena()
-    items = paginate_aws(client.list_data_catalogs, "DataCatalogsSummary")
-    return {
-        "catalogs": [
-            {"name": c["CatalogName"], "status": c.get("Status", "")} for c in items
-        ]
-    }
+    """List Athena data catalogs plus Glue federated catalogs.
+
+    Data sources created from the current Athena console (e.g. MySQL/StarRocks)
+    are registered as Glue federated catalogs and are not returned by
+    ``athena.list_data_catalogs``.
+    """
+    factory = ClientFactory()
+    items = paginate_aws(factory.athena().list_data_catalogs, "DataCatalogsSummary")
+    catalogs = [
+        {"name": c["CatalogName"], "status": c.get("Status", "")} for c in items
+    ]
+    seen = {c["name"] for c in catalogs}
+    try:
+        glue_items = paginate_aws(factory.glue().get_catalogs, "CatalogList")
+        for c in glue_items:
+            name = c.get("Name")
+            if c.get("FederatedCatalog") and name and name not in seen:
+                seen.add(name)
+                catalogs.append({"name": name, "status": "CREATE_COMPLETE"})
+    except Exception:
+        # Missing glue:GetCatalogs permission must not break the dropdown.
+        logger.warning("Could not list Glue federated catalogs", exc_info=True)
+    return {"catalogs": catalogs}
 
 
 @router.get(

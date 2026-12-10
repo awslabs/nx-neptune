@@ -67,6 +67,48 @@ async def test_list_catalogs(mock_cf, client):
 
 
 @pytest.mark.asyncio
+@patch("nx_neptune_proxy.routers.metadata.ClientFactory")
+async def test_list_catalogs_includes_glue_federated(mock_cf, client):
+    mock_athena = MagicMock()
+    mock_athena.list_data_catalogs.return_value = {
+        "DataCatalogsSummary": [
+            {"CatalogName": "AwsDataCatalog", "Status": "CREATE_COMPLETE"},
+            {"CatalogName": "dup", "Status": "CREATE_COMPLETE"},
+        ]
+    }
+    mock_glue = MagicMock()
+    mock_glue.get_catalogs.return_value = {
+        "CatalogList": [
+            {"Name": "starrocks", "FederatedCatalog": {"ConnectionType": "MYSQL"}},
+            {"Name": "dup", "FederatedCatalog": {"ConnectionType": "MYSQL"}},
+            {"Name": "plain"},
+        ]
+    }
+    mock_cf.return_value.athena.return_value = mock_athena
+    mock_cf.return_value.glue.return_value = mock_glue
+
+    resp = await client.get("/api/v0/metadata/athena/catalogs")
+    assert resp.status_code == 200
+    names = [c["name"] for c in resp.json()["catalogs"]]
+    assert names == ["AwsDataCatalog", "dup", "starrocks"]
+
+
+@pytest.mark.asyncio
+@patch("nx_neptune_proxy.routers.metadata.ClientFactory")
+async def test_list_catalogs_glue_failure_falls_back(mock_cf, client):
+    mock_athena = MagicMock()
+    mock_athena.list_data_catalogs.return_value = {
+        "DataCatalogsSummary": [{"CatalogName": "AwsDataCatalog"}]
+    }
+    mock_cf.return_value.athena.return_value = mock_athena
+    mock_cf.return_value.glue.return_value.get_catalogs.side_effect = RuntimeError("denied")
+
+    resp = await client.get("/api/v0/metadata/athena/catalogs")
+    assert resp.status_code == 200
+    assert [c["name"] for c in resp.json()["catalogs"]] == ["AwsDataCatalog"]
+
+
+@pytest.mark.asyncio
 async def test_config_memory_sizes(client):
     resp = await client.get("/api/v0/metadata/config")
     assert resp.status_code == 200
