@@ -44,6 +44,18 @@ function graphNameError(name: string, prefix: string | null): string | null {
   return null;
 }
 
+// Neptune Analytics accepts a vector search dimension from 1 to 65536.
+const VECTOR_DIMENSION_MAX = 65536;
+
+function vectorDimensionProblem(text: string): string | null {
+  const t = text.trim();
+  if (!t) return null;
+  if (!/^\d+$/.test(t)) return "Enter a whole number, or leave blank.";
+  const n = Number(t);
+  if (n < 1 || n > VECTOR_DIMENSION_MAX) return `Must be between 1 and ${VECTOR_DIMENSION_MAX}.`;
+  return null;
+}
+
 export function Import() {
   const [searchParams] = useSearchParams();
 
@@ -66,6 +78,8 @@ export function Import() {
   const [database, setDatabase] = useState("");
   const [propertyGraph, setPropertyGraph] = useState("");
   const [pgqOpen, setPgqOpen] = useState(true);
+  // Optional settings stay collapsed unless one is already set.
+  const [optionalOpen, setOptionalOpen] = useState(false);
   const [nodeEdgeOpen, setNodeEdgeOpen] = useState(false);
   const [translateValidated, setTranslateValidated] = useState(false);
   const [translateError, setTranslateError] = useState<string | null>(null);
@@ -73,6 +87,16 @@ export function Import() {
   const [graphName, setGraphName] = useState("");
   const [graphPrefix, setGraphPrefix] = useState<string | null>(null);
   const [graphMemoryGb, setGraphMemoryGb] = useState(16);
+  // Embedding dimension for vector search, as typed. Blank means no vector search.
+  const [vectorDimension, setVectorDimension] = useState("");
+  const vectorDimensionError = vectorDimensionProblem(vectorDimension);
+  // What is saved: null for blank, the number when valid. An invalid entry keeps
+  // the last saved value (undefined leaves the field unchanged on update).
+  const vectorDimensionValue: number | null | undefined = !vectorDimension.trim()
+    ? null
+    : vectorDimensionError
+      ? undefined
+      : Number(vectorDimension);
 
   // --- Multi-query state ---
   const [nodeQueries, setNodeQueries] = useState<UiNodeQuery[]>([{ sql: "" }]);
@@ -90,6 +114,9 @@ export function Import() {
   const [preview, setPreview] = useState<{ columns: string[]; rows: string[][] }[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState<string | null>(null);
+
+  // The vector dimension is fixed when a graph is created, so lock it once one exists.
+  const hasGraph = !!projectionsList.find((p) => p.id === currentId)?.graph_id;
 
   const graphNameMax = graphNameMaxLength(graphPrefix);
   const graphNameErrorText = graphNameError(graphName, graphPrefix);
@@ -185,6 +212,7 @@ export function Import() {
       s3_staging_bucket: bucket,
       graph_name: graphName || undefined,
       graph_memory_gb: graphMemoryGb,
+      vector_dimension: vectorDimensionValue,
       project_id: projectId || undefined,
     };
 
@@ -206,7 +234,7 @@ export function Import() {
         projection.update(currentId, data);
       }, 1000);
     }
-  }, [catalog, database, propertyGraph, bucket, graphName, graphMemoryGb, projectId]);
+  }, [catalog, database, propertyGraph, bucket, graphName, graphMemoryGb, vectorDimensionValue, projectId]);
 
   async function ensureProjection(): Promise<string> {
     if (!projectId) {
@@ -219,6 +247,7 @@ export function Import() {
       s3_staging_bucket: bucket,
       graph_name: graphName || undefined,
       graph_memory_gb: graphMemoryGb,
+      vector_dimension: vectorDimensionValue,
       project_id: projectId || undefined,
     };
     if (currentId) {
@@ -243,6 +272,8 @@ export function Import() {
     if (p.s3_staging_bucket) setBucket(p.s3_staging_bucket);
     if (p.graph_name) setGraphName(p.graph_name);
     if (p.graph_memory_gb) setGraphMemoryGb(p.graph_memory_gb);
+    setVectorDimension(p.vector_dimension ? String(p.vector_dimension) : "");
+    if (p.vector_dimension) setOptionalOpen(true);
     setChecks([]);
     setTranslateError(null);
     setPreview(null);
@@ -421,6 +452,11 @@ export function Import() {
       setChecks(missing);
       return;
     }
+    if (vectorDimensionError) {
+      setOptionalOpen(true);
+      setError(`Vector Dimension: ${vectorDimensionError}`);
+      return;
+    }
     setLoading("execute");
     try {
       const id = await ensureProjection();
@@ -523,6 +559,8 @@ export function Import() {
                 if (s.database) setDatabase(s.database);
                 if (s.s3_staging_bucket) setBucket(s.s3_staging_bucket);
                 if (s.graph_memory_gb) setGraphMemoryGb(s.graph_memory_gb);
+                setVectorDimension(s.vector_dimension ? String(s.vector_dimension) : "");
+                if (s.vector_dimension) setOptionalOpen(true);
                 // Load queries from source projection
                 projection.getQueries(s.id).then((res) => {
                   if (res.node_queries.length > 0) setNodeQueries(res.node_queries.map((q) => ({ sql: q.sql })));
@@ -606,6 +644,38 @@ export function Import() {
                 )}
               </span>
             </label>
+          </div>
+          {/* Optional configuration (collapsed by default) */}
+          <div className="rounded-md border border-gray-200">
+            <button
+              type="button"
+              onClick={() => setOptionalOpen((o) => !o)}
+              aria-expanded={optionalOpen}
+              className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm font-medium text-gray-700 hover:bg-gray-50"
+            >
+              <ChevronRight className={`h-4 w-4 transition-transform ${optionalOpen ? "rotate-90" : ""}`} />
+              Optional Configuration
+            </button>
+            {optionalOpen && (
+              <div className="space-y-4 border-t border-gray-200 p-3">
+                <label className="block space-y-1">
+                  <span className="text-sm font-medium text-gray-700">Vector Dimension</span>
+                  <input
+                    className={`w-full rounded-md border px-3 py-2 text-sm shadow-sm focus:ring-1 disabled:bg-gray-100 disabled:text-gray-500 ${vectorDimensionError ? "border-red-500 focus:border-red-500 focus:ring-red-500" : "border-gray-300 focus:border-blue-500 focus:ring-blue-500"}`}
+                    inputMode="numeric"
+                    placeholder="None"
+                    value={vectorDimension}
+                    onChange={(e) => setVectorDimension(e.target.value)}
+                    disabled={hasGraph}
+                    aria-invalid={!!vectorDimensionError}
+                    aria-describedby="vector-dimension-help"
+                  />
+                  <span id="vector-dimension-help" className={`block text-xs ${vectorDimensionError ? "text-red-600" : "text-gray-500"}`} aria-live="polite">
+                    {vectorDimensionError ?? (hasGraph ? "Locked: this projection already has a graph. Delete the graph to change it." : "Length of the embedding:vector column. Leave blank for no vector search. Set when the graph is created.")}
+                  </span>
+                </label>
+              </div>
+            )}
           </div>
           <div>
             <Button variant="secondary" onClick={handleValidate} disabled={!!loading}><CheckCircle className="h-4 w-4" /> {loading === "validate" ? "Validating..." : "Validate Resources"}</Button>
