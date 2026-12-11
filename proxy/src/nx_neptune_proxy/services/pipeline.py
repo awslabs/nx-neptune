@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 
 import logging
+import uuid
 from functools import partial
 
 from botocore.exceptions import ClientError
@@ -35,7 +36,12 @@ async def run_pipeline(projection: Projection) -> None:
     from nx_neptune.session_manager import SessionManager
 
     graph_name = f"{get_settings().graph_prefix}{projection.graph_name}"
-    s3_location = projection.s3_staging_bucket.rstrip("/") + f"/{projection.id}/"  # type: ignore[union-attr]  # noqa: E501
+    # A prefix per run: StartImportTask imports every object under the prefix, and a
+    # failed run leaves its CSVs behind, so a shared prefix would import them again.
+    s3_location = (
+        projection.s3_staging_bucket.rstrip("/")  # type: ignore[union-attr]
+        + f"/{projection.id}/{uuid.uuid4().hex}/"
+    )
 
     try:
         projection_service.update(projection.id, status="importing")
