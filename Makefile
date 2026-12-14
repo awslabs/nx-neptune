@@ -198,30 +198,50 @@ audit:            ## Scan the pinned dependencies for known vulnerabilities.
     # Audits the LOCK FILES rather than the installed environment, so the result
     # is what a user actually gets. `--no-deps` is correct here and not a
     # shortcut: pip-compile has already resolved everything, so every line is
-    # pinned, and resolving again would reach the network and could audit a
-    # version nobody installs.
+    # pinned.
+    #
+    # `--disable-pip` is what actually keeps it off the network. `--no-deps`
+    # alone still builds a temporary virtualenv and runs pip against the
+    # requirements file: measured at 5.3s against 0.4s with the flag, on an
+    # unchanged lock file. Valid here only because pip-compile has pinned every
+    # line; it would be wrong on a loose requirements file.
 	@echo "dependency audit ..."
 	$(ENV_PREFIX)pip install "pip-audit>=2.7,<3"
-	$(ENV_PREFIX)pip-audit --no-deps --progress-spinner off -r requirements.txt
-	$(ENV_PREFIX)pip-audit --no-deps --progress-spinner off -r requirements-dev.txt
+	$(ENV_PREFIX)pip-audit --no-deps --disable-pip --progress-spinner off -r requirements.txt
+	$(ENV_PREFIX)pip-audit --no-deps --disable-pip --progress-spinner off -r requirements-dev.txt
 
 .PHONY: secret-scan
-secret-scan:      ## Scan the working tree for committed secrets (needs gitleaks).
+secret-scan:      ## Scan tracked files and history for secrets (needs gitleaks).
     # Install with `brew install gitleaks`, or from the releases page. CI pins a
     # version and verifies its checksum; a developer's own install is fine for
     # the same scan.
     #
+    # THE PATH ALLOWLIST IN .gitleaks.toml is what keeps the filesystem pass off
+    # .venv/, build output and local .env files: `gitleaks dir` does not read
+    # .gitignore, so without it this target fails on a developer's machine for
+    # files that were never committed and that CI never sees.
+    #
+    # Not `git ls-files | xargs gitleaks dir`, which looks equivalent and is a
+    # trap: `gitleaks dir` with no path argument scans the current directory,
+    # so an empty xargs batch silently scans everything the allowlist exists to
+    # skip. Verified.
+    #
+    # The history pass is the one that catches a secret added and then deleted:
+    # the working tree is clean afterwards, so the filesystem pass alone says
+    # nothing is wrong while the key is still in the history of a public repo.
+    #
     # `--redact` so a finding is never printed in full: these logs end up in
     # pull requests and terminals, and repeating a secret is a second
-    # disclosure. Run `gitleaks dir . --no-banner` yourself when you need to see
-    # the value in order to fix it.
+    # disclosure. Drop it when you need to see the value in order to fix it.
 	@command -v gitleaks >/dev/null 2>&1 || { \
 		echo "gitleaks not found. Install it with 'brew install gitleaks' or from"; \
 		echo "https://github.com/gitleaks/gitleaks/releases, then re-run."; \
 		exit 1; \
 	}
-	@echo "secret scan ..."
+	@echo "secret scan (working tree) ..."
 	gitleaks dir . --no-banner --redact
+	@echo "secret scan (history) ..."
+	gitleaks git . --no-banner --redact
 
 .PHONY: clear-notebook-output
 clear-notebook-output:             ## Clear notebook output cells

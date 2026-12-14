@@ -61,7 +61,11 @@ jobs:
         os: [ubuntu-latest]
     runs-on: ${{ matrix.os }}
     steps:
+      # FULL HISTORY, not the default shallow clone: the history scan below
+      # needs the commits, and with `fetch-depth: 1` it has nothing to read.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
 
       # THE BINARY IS PINNED BY VERSION AND VERIFIED BY CHECKSUM, rather than
       # using gitleaks-action: the action requires a licence key for
@@ -82,9 +86,37 @@ jobs:
           install -m 0755 gitleaks /usr/local/bin/gitleaks
           gitleaks version
 
-      # Runs the same Makefile target a developer runs, so there is one
-      # definition of what "scan" means and the local and CI results cannot
-      # drift. `--redact` is not optional: a CI log on a public repository is
-      # itself public, and printing a found secret would be a second disclosure.
-      - name: Scan for committed secrets
+      # HISTORY, which is the scan that matters on a public repository. A key
+      # added in one commit and deleted in the next leaves a clean working
+      # tree, so a filesystem scan passes — while the key stays in the branch
+      # and pull request history, and in main after a merge or rebase-merge.
+      # Verified: with a secret added then removed, `gitleaks dir` reports no
+      # leaks and `gitleaks git` reports one.
+      #
+      # On a pull request this scans only the commits the branch adds, so an
+      # old finding already on main does not fail every unrelated change. The
+      # scheduled and manual runs scan the whole history, which is where such a
+      # finding should surface.
+      #
+      # `--redact` is not optional: a CI log on a public repository is itself
+      # public, and printing a found secret would be a second disclosure.
+      - name: Scan history for committed secrets
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          if [ -n "${BASE:-}" ] && [ -n "${HEAD:-}" ]; then
+            echo "scanning $BASE..$HEAD"
+            gitleaks git --no-banner --redact --log-opts="$BASE..$HEAD" .
+          else
+            echo "scanning full history"
+            gitleaks git --no-banner --redact .
+          fi
+
+      # The working tree as well, so a secret staged in this change is caught
+      # even if the history scan's range misses it. Runs the same Makefile
+      # target a developer runs, so there is one definition of what the
+      # filesystem scan means.
+      - name: Scan the working tree for secrets
         run: make secret-scan

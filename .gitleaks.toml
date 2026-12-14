@@ -15,6 +15,32 @@ useDefault = true
 
 [[allowlists]]
 description = """
+Paths that are not part of the repository.
+
+`gitleaks dir` walks the filesystem and does NOT read .gitignore, so without
+this it scans a developer's .venv/, build output and any local .env — and
+fails on things that were never committed. CI, with a clean checkout, sees
+none of them, so `make secret-scan` would pass in CI and fail on a developer's
+machine for the same commit.
+
+Scoped to paths that .gitignore already excludes. Nothing here is tracked, so
+no committed file is exempted by it; the history scan covers committed content
+either way.
+"""
+paths = [
+  '''(^|/)\.venv/''',
+  '''(^|/)venv/''',
+  '''(^|/)node_modules/''',
+  '''(^|/)build/''',
+  '''(^|/)dist/''',
+  '''(^|/)\.mypy_cache/''',
+  '''(^|/)\.pytest_cache/''',
+  '''(^|/)__pycache__/''',
+  '''(^|/)\.env(\..*)?$''',
+]
+
+[[allowlists]]
+description = """
 AWS response-metadata trace identifiers in recorded fixtures.
 
 A boto3 response carries `x-amz-apigw-id`, `x-amzn-trace-id` and
