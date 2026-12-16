@@ -1,6 +1,7 @@
 # Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
 # SPDX-License-Identifier: Apache-2.0
 
+import asyncio
 import logging
 from functools import partial
 
@@ -131,6 +132,16 @@ async def run_pipeline(projection: Projection) -> None:
         projection_service.update(
             projection.id, status="failed", error=sanitize_error_message(error_msg)
         )
+
+
+def run_pipeline_in_thread(projection: Projection) -> None:
+    """Run the pipeline on its own event loop in a worker thread.
+
+    The pipeline makes blocking boto3 calls (e.g. the graph create request can
+    take about a minute). On the server's event loop they would freeze every
+    request. As a sync background task, Starlette runs this in its thread pool.
+    """
+    asyncio.run(run_pipeline(projection))
 
 
 def _record_graph(projection_id: str, graph_id: str) -> None:
