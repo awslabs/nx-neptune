@@ -140,20 +140,22 @@ async def test_failed_graph_deletion_does_not_stop_sibling_cleanup(failure):
 
 # --- J2: unforced delete takes over a child that is already `deleting` ---
 #
-# DOCUMENTING PIN, not a bug fix. `delete_project` claims with
-# refuse = frozenset() if force else _RUNNING, so `deleting` is not refused on
-# an unforced call. Refusing it would break the startup-resume retry (design
-# D14), which re-runs this job for rows left `deleting`. The consequence is
-# pinned here against the real job: a second delete_graph is issued on the
-# same graph, a non-NotFound answer parks the child, and the project is wedged
-# because the endpoint answers 409 "Already deleting" before `force` is read.
-# If the claim's refuse-set changes, this test must be revisited on purpose.
-# The mocked-job sibling (test_delete_project_tolerates_deleting_child) cannot
-# see any of this.
+# `delete_project` claims with refuse = frozenset() if force else _RUNNING, so
+# `deleting` is not refused on an unforced call. Refusing it would break the
+# startup-resume retry (design D14), which re-runs this job for rows left
+# `deleting`. A second delete_graph is therefore issued on the same graph.
+#
+# This test used to pin the consequence as a wedge: the Conflict answer parked
+# the child and the endpoint refused `force` with 409 "Already deleting", so
+# nothing over HTTP could restart the job. Both halves are fixed in this
+# change, and the pin is revisited here on purpose, as it asked to be. The
+# mocked-job sibling (test_delete_project_tolerates_deleting_child) cannot see
+# any of this.
 
 
 @pytest.mark.asyncio
-async def test_unforced_delete_takes_over_deleting_child_and_wedges_project(client):
+async def test_unforced_delete_takes_over_deleting_child_and_completes(client):
+    """A Conflict from the second delete_graph means it is already going away."""
     project = project_store.create(name="P")
     child = _child(project.id, status="deleting", graph_id="g-dbl")
     busy = ClientError(
@@ -165,17 +167,33 @@ async def test_unforced_delete_takes_over_deleting_child_and_wedges_project(clie
     p1, p2 = _patch_job_deps(neptune)
     with p1, p2:
         resp = await client.delete(f"{BASE}/{project.id}")
-        retry = await client.delete(f"{BASE}/{project.id}?force=true")
 
     assert resp.status_code == 202
     neptune.delete_graph.assert_called_once_with(
         graphIdentifier="g-dbl", skipSnapshot=True
     )
-    parked = store.get(child.id)
-    assert (parked.status, parked.graph_id) == ("deleting", "g-dbl")
-    assert project_store.get(project.id).status == "deleting"
-    assert retry.status_code == 409
-    assert retry.json()["detail"] == "Already deleting"
+    # Polled out rather than counted as a failure, so the child is purged and
+    # the project finishes instead of parking in `deleting`.
+    assert store.get(child.id) is None
+    assert project_store.get(project.id) is None
+
+
+@pytest.mark.asyncio
+async def test_force_reaches_a_project_already_deleting(client):
+    """The 409 used to precede the force check, leaving no HTTP route back."""
+    project = project_store.create(name="P")
+    project_store.update(project.id, status="deleting")
+    _child(project.id, status="deleting", graph_id="g-parked")
+
+    refused = await client.delete(f"{BASE}/{project.id}")
+    assert refused.status_code == 409
+    assert "force" in refused.json()["detail"]
+
+    p1, p2 = _patch_job_deps(_neptune())
+    with p1, p2:
+        retry = await client.delete(f"{BASE}/{project.id}?force=true")
+
+    assert retry.status_code == 202
 
 
 @pytest.mark.asyncio
