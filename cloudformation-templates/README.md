@@ -198,12 +198,13 @@ statement and fails the same way:
 
 | Entry point | Status |
 | --- | --- |
-| `SessionManager` (import, export, preflight) | fixed by #685 |
-| `create_na_instance_with_s3_import` — used by `notebooks/session_manager_comprehensive_demo.ipynb` | fixed by #685 |
+| `SessionManager` (import, export, preflight) | addressed by #685, still open |
+| `create_na_instance_with_s3_import` — used by `notebooks/session_manager_comprehensive_demo.ipynb` | addressed by #685, still open |
 | The proxy UI | runs as its own role; out of scope here |
 
-Until #685 lands, imports driven through those first two paths on this stack are not expected
-to work. Nothing in this PR changes them.
+Until #685 merges, imports driven through those first two paths on this stack are not expected
+to work, and that includes the bundled `session_manager_comprehensive_demo` notebook. Nothing in
+this PR changes them.
 
 `NotebookRole` is deliberately **not** changed. It keeps its conditioned `neptune-graph`
 statement, which means it still cannot be used for import — but it also holds Neptune
