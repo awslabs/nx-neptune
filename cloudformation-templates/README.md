@@ -127,7 +127,7 @@ aws cloudformation deploy \
 | GraphId | Neptune Analytics graph ID |
 | NotebookURL | SageMaker notebook URL |
 | StagingBucketName | S3 bucket for import/export, datasets, Athena results, and general use |
-| ImportRoleArn | Role Neptune Analytics assumes for S3 import and export. Its trust is unconditioned because the service does not satisfy `aws:SourceAccount` or `aws:SourceArn` |
+| ImportRoleArn | Role Neptune Analytics assumes for S3 import and export. Its trust carries no `aws:SourceAccount` or `aws:SourceArn` condition (see #763) |
 
 ```bash
 aws cloudformation describe-stacks --stack-name nx-neptune-demo --query 'Stacks[0].Outputs'
@@ -171,14 +171,30 @@ aws cloudformation wait stack-delete-complete --stack-name nx-neptune-demo
 
 Neptune Analytics assumes an IAM role to read S3 for imports and write it for exports. This
 template provides a dedicated role for that, `ImportRole`, exported as the `ImportRoleArn`
-output and set in the notebook as `NETWORKX_S3_IAM_ROLE_ARN`. It exists because of the
-measurement below.
+output and set in the notebook as `NETWORKX_S3_IAM_ROLE_ARN`.
+
+Its `neptune-graph.amazonaws.com` trust carries no `aws:SourceAccount` or `aws:SourceArn`
+condition. In testing, an import succeeded only with an unconditioned trust, and every
+conditioned form failed with an error naming S3 rather than the trust policy. The measurement,
+what it does and does not establish, and the open items are in #763.
+
+What stands in for the missing source condition is keeping the role narrow. Its only permissions
+are `s3:GetObject`, `s3:ListBucket`, `s3:PutObject` and `s3:DeleteObject` on this stack's staging
+bucket, plus `kms:Decrypt`/`GenerateDataKey`/`DescribeKey` on that bucket's key. No Neptune
+actions, no Glue, no logs, no SageMaker. `tests/cloudformation/test_import_role_policy.py` pins
+that set against what the preflights check.
+
+**Treat `StagingBucket` as dedicated to this stack** and do not stage unrelated data in it. The
+role's reach is that one bucket, and that is the property doing the work here.
+
+`s3:DeleteObject` is there because the export preflight (`has_export_to_s3_permissions`)
+simulates it, and export is how the demo notebook gets data into the bucket in the first place.
 
 **`ImportRole` covers the NetworkX backend only.** It takes effect where the library reads
 `NETWORKX_S3_IAM_ROLE_ARN` — that is, `nx.config.backends.neptune.s3_iam_role` via
 `na_graph.get_config()`. These paths resolve their role from the STS caller identity instead,
 so on this stack they pass `NotebookRole`, whose `neptune-graph` trust keeps the conditioned
-statement and is rejected for exactly the reason measured below:
+statement and fails the same way:
 
 | Entry point | Status |
 | --- | --- |
@@ -188,73 +204,6 @@ statement and is rejected for exactly the reason measured below:
 
 Until #685 lands, imports driven through those first two paths on this stack are not expected
 to work. Nothing in this PR changes them.
-
-#### What was measured
-
-On 2026-11-11, in `us-east-1`, against a 16 m-NCU graph, via `StartImportTask`, one throwaway
-role per form, one run each:
-
-| Trust condition on the `neptune-graph.amazonaws.com` principal | Result |
-| --- | --- |
-| `StringEquals aws:SourceAccount` | rejected |
-| `ArnLike aws:SourceArn …:neptune-graph:<region>:<acct>:graph/*` | rejected |
-| `ArnLike aws:SourceArn …:neptune-graph:<region>:<acct>:*` | rejected |
-| both of the above together | rejected |
-| no condition | accepted, import succeeded |
-
-Every rejection returned the same message, which names S3 and not trust:
-
-```
-ValidationException: The S3 arn s3://<bucket>/<prefix>/ is inaccessible or your role
-does not have access to it.
-```
-
-The accepted run used the same bucket, the same S3 read policy and the same IAM propagation
-delay as the rejected ones, so the trust condition was the only variable that changed.
-
-**What this does and does not establish.** It establishes that these four conditioned forms
-were rejected and that an unconditioned one was accepted, under those conditions. It does not
-establish *why*: the natural reading is that the service does not supply those context keys, but
-this was one run per form, in one region, through one API, and the conditioned roles produced no
-`AssumeRole` events in CloudTrail at all — which fits a rejection before any assume attempt just
-as well as a condition that failed to match. Other operators and ARN shapes were not tried. If
-you need certainty for your own threat model, re-run it (below) rather than relying on this.
-
-#### Why `ImportRole` has no trust condition, and why that is contained
-
-An `aws:SourceAccount` or `aws:SourceArn` condition is the usual confused-deputy protection for
-a service principal, and `ImportRole` does not have one, because with one it cannot do its job.
-The protection is replaced by making the role not worth confusing: its only permissions are
-`s3:GetObject`, `s3:ListBucket`, `s3:PutObject` and `s3:DeleteObject` on this stack's staging
-bucket, and `kms:Decrypt`/`GenerateDataKey`/`DescribeKey` on that bucket's key. No Neptune
-actions, no Glue, no logs, no SageMaker. Anything that managed to have the service assume it
-could read, write and delete objects in one bucket.
-
-`s3:DeleteObject` is there because the export preflight
-(`has_export_to_s3_permissions`) simulates it, and export is how the demo notebook gets data
-into the bucket in the first place; `tests/cloudformation/test_import_role_policy.py` pins the
-whole set against what the preflights check.
-
-**What is not established: cross-account containment.** The reasoning above is about blast
-radius, not about who can trigger it. The role's ARN is a stack output and its name is
-predictable, and without a source condition the only thing stopping another account from naming
-it in its own `StartImportTask`/`StartExportTask` is Neptune Analytics refusing a role it was
-not passed legitimately. That refusal has **not been tested here**, and the bucket it guards
-also holds Athena results and any datasets staged in it.
-
-Narrowing the grants to a fixed set of prefixes is the obvious mitigation, and it does not work
-today, for two independent reasons:
-
-- The proxy stages each import under its own `<staging-bucket>/<projection-id>/` prefix, where
-  the id is a UUID generated per projection. A grant limited to `import/`, `export/` and
-  `athena-results/` would refuse those writes and break the proxy's import pipeline.
-- An `s3:prefix` condition on `ListBucket` makes the permission preflight report the policy as
-  insufficient, because the simulation sends no context keys for the condition to match.
-
-So the options are a bucket dedicated to this stack — which is what `StagingBucket` is — or a
-per-prefix scheme that the proxy and the preflight both understand. If cross-account exposure
-matters for your threat model, run `StartImportTask` and `StartExportTask` with this role's ARN
-from a second account and confirm they are refused before relying on the stack.
 
 `NotebookRole` is deliberately **not** changed. It keeps its conditioned `neptune-graph`
 statement, which means it still cannot be used for import — but it also holds Neptune
