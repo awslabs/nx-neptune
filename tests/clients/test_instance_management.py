@@ -13,6 +13,7 @@
 import json
 import asyncio
 import logging
+from types import SimpleNamespace
 from unittest.mock import patch, MagicMock, AsyncMock
 import os
 from unittest.mock import patch, MagicMock
@@ -1512,7 +1513,9 @@ async def test_create_na_instance_with_s3_import_success(
 @patch("nx_neptune.instance_management._get_status_check_future")
 @patch("nx_neptune.instance_management._create_iam_wrapper")
 @patch("nx_neptune.instance_management._get_bucket_encryption_key_arn")
+@patch("nx_neptune.instance_management._create_import_role_wrapper")
 async def test_create_with_s3_import_checks_each_principal_for_its_own_action(
+    mock_create_import_role_wrapper,
     mock_get_bucket_encryption_key_arn,
     mock_resolve_iam,
     mock_get_status_check_future,
@@ -1536,6 +1539,7 @@ async def test_create_with_s3_import_checks_each_principal_for_its_own_action(
     )
 
     mock_resolve_iam.return_value = caller
+    mock_create_import_role_wrapper.return_value = import_role
     mock_get_bucket_encryption_key_arn.return_value = None
 
     async def mock_future():
@@ -1553,7 +1557,6 @@ async def test_create_with_s3_import_checks_each_principal_for_its_own_action(
     await create_na_instance_with_s3_import(
         "s3://test-bucket/test-data/",
         na_client=na_client,
-        iam_client_wrapper=import_role,
     )
 
     caller.has_create_na_permissions.assert_called_once()
@@ -1570,17 +1573,20 @@ async def test_create_with_s3_import_checks_each_principal_for_its_own_action(
 @patch("nx_neptune.instance_management._get_status_check_future")
 @patch("nx_neptune.instance_management._create_iam_wrapper")
 @patch("nx_neptune.instance_management._get_bucket_encryption_key_arn")
-async def test_create_with_s3_import_uses_the_caller_for_both_without_a_wrapper(
+@patch("nx_neptune.instance_management.get_config")
+async def test_create_with_s3_import_uses_the_caller_for_both_without_a_configured_role(
+    mock_get_config,
     mock_get_bucket_encryption_key_arn,
     mock_resolve_iam,
     mock_get_status_check_future,
 ):
-    """With no wrapper supplied, behaviour is unchanged from before."""
+    """With no role configured, behaviour is unchanged from before."""
     from nx_neptune.instance_management import create_na_instance_with_s3_import
 
     caller = MagicMock()
     caller.role_arn = "arn:aws:iam::123456789012:role/Caller"
     mock_resolve_iam.return_value = caller
+    mock_get_config.return_value = SimpleNamespace(s3_iam_role=None)
     mock_get_bucket_encryption_key_arn.return_value = None
 
     async def mock_future():
@@ -1603,6 +1609,41 @@ async def test_create_with_s3_import_uses_the_caller_for_both_without_a_wrapper(
     caller.has_import_from_s3_permissions.assert_called_once()
     kwargs = na_client.create_graph_using_import_task.call_args.kwargs
     assert kwargs["roleArn"] == "arn:aws:iam::123456789012:role/Caller"
+
+
+class TestCreateImportRoleWrapper:
+    """_create_import_role_wrapper resolves the role Neptune assumes for S3."""
+
+    CONFIGURED_ROLE = "arn:aws:iam::123456789012:role/ImportRole"
+
+    def _caller(self):
+        caller = MagicMock()
+        caller.role_arn = "arn:aws:iam::123456789012:role/Caller"
+        caller.client = MagicMock()
+        return caller
+
+    @patch("nx_neptune.instance_management.get_config")
+    def test_uses_the_configured_role(self, mock_get_config):
+        from nx_neptune.instance_management import _create_import_role_wrapper
+
+        mock_get_config.return_value = SimpleNamespace(s3_iam_role=self.CONFIGURED_ROLE)
+        caller = self._caller()
+
+        wrapper = _create_import_role_wrapper(caller)
+
+        assert wrapper.role_arn == self.CONFIGURED_ROLE
+        assert wrapper.role_arn != caller.role_arn
+        # The caller's IAM client is reused; only the principal differs.
+        assert wrapper.client is caller.client
+
+    @patch("nx_neptune.instance_management.get_config")
+    def test_falls_back_to_the_caller_identity(self, mock_get_config):
+        from nx_neptune.instance_management import _create_import_role_wrapper
+
+        mock_get_config.return_value = SimpleNamespace(s3_iam_role=None)
+        caller = self._caller()
+
+        assert _create_import_role_wrapper(caller) is caller
 
 
 def test_get_create_instance_with_import_config(monkeypatch):

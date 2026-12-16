@@ -14,11 +14,10 @@ only from the caller identity. This affects existing users:
   `SessionManager` use that role too, for import, export and the permission
   preflight. Previously `SessionManager` ignored both and always used the caller
   identity. If you set the variable for the backend but intend sessions to keep
-  running as the caller, pass `import_role_arn` explicitly or unset it for the
-  session's process.
-- Resolution order is the explicit `import_role_arn` argument, then the
-  configured `s3_iam_role`, then the caller identity. STS is only consulted when
-  neither of the first two is set.
+  running as the caller, unset it for the session's process.
+- Resolution order is the configured `s3_iam_role`, then the caller identity.
+  STS is only consulted when no role is configured. This is one role per
+  process, matching the NetworkX backend; there is no per-session override.
 
 `SessionManager` cleanup on context exit changed. These affect existing users:
 

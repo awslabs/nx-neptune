@@ -198,11 +198,12 @@ variable, which in turn wins over the default.
 `SessionManager` uses an IAM role for S3 import, export and the permission
 preflight. The role is resolved in this order:
 
-1. the `import_role_arn` argument: `SessionManager.session(import_role_arn="arn:aws:iam::123456789012:role/MyImportRole")`
-2. the configured role: `NETWORKX_S3_IAM_ROLE_ARN` or `nx.config.backends.neptune.s3_iam_role`
-3. the ARN of the current caller identity (STS)
+1. the configured role: `NETWORKX_S3_IAM_ROLE_ARN` or `nx.config.backends.neptune.s3_iam_role`
+2. the ARN of the current caller identity (STS)
 
-STS is only called when neither of the first two is set.
+STS is only called when no role is configured. This is one role per process, the
+same resolution the NetworkX backend applies, so graphs and sessions reach S3 as
+the same principal.
 
 ### Connecting to a private graph (VPC)
 
@@ -366,9 +367,8 @@ To run the Jupyter notebooks:
 
    - It is read when `nx_neptune` is imported, so export it before starting
      Jupyter. Setting it from inside a running kernel has no effect.
-   - It applies to both the NetworkX backend and `SessionManager`. A
-     `SessionManager` built with an explicit `import_role_arn` uses that
-     instead; see [S3 import/export role](#s3-importexport-role).
+   - It applies to both the NetworkX backend and `SessionManager`; see
+     [S3 import/export role](#s3-importexport-role).
 
 3. Launch Jupyter Notebook:
    ```bash
