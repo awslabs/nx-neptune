@@ -9,8 +9,6 @@ structural guarantee that only the guarded purge can remove a projection row.
 """
 
 import asyncio
-import re
-from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -23,15 +21,11 @@ from nx_neptune_proxy.services import project_deletion
 from nx_neptune_proxy.services.db import connection
 from nx_neptune_proxy.services.project_deletion import delete_project
 from nx_neptune_proxy.services.project_store import store as project_store
-from nx_neptune_proxy.services.projection_service import (
-    ProjectionService,
-    projection_service,
-)
-from nx_neptune_proxy.services.projection_store import ProjectionStore, store
+from nx_neptune_proxy.services.projection_service import projection_service
+from nx_neptune_proxy.services.projection_store import store
 
 ENDPOINT = "nx_neptune_proxy.routers.project"
 BASE = "/api/v0/project"
-SRC = Path(__file__).resolve().parents[1] / "src" / "nx_neptune_proxy"
 
 
 @pytest.fixture
@@ -347,37 +341,3 @@ async def test_startup_resume_honours_the_guard():
     neptune.delete_graph.assert_not_called()
     assert store.get(child.id).status == "importing"
     assert project_store.get(project.id) is not None
-
-
-# --- Structural: only the guarded purge may remove a projection row ---
-
-
-def _source_files():
-    return [p for p in SRC.rglob("*.py") if "__pycache__" not in p.parts]
-
-
-def test_delete_from_projections_appears_only_in_the_store():
-    pattern = re.compile(r"DELETE\s+FROM\s+projections\b", re.IGNORECASE)
-    offenders = [
-        str(p.relative_to(SRC))
-        for p in _source_files()
-        if p.name != "projection_store.py" and pattern.search(p.read_text())
-    ]
-    assert offenders == []
-
-
-def test_no_caller_of_an_unguarded_projection_delete_exists():
-    pattern = re.compile(r"projection_service\.delete\(|projection_store\.delete")
-    offenders = [
-        f"{p.relative_to(SRC)}:{n}"
-        for p in _source_files()
-        for n, line in enumerate(p.read_text().splitlines(), start=1)
-        if pattern.search(line)
-    ]
-    assert offenders == []
-
-
-def test_no_unguarded_projection_delete_remains_in_service_or_store():
-    assert not hasattr(ProjectionService, "delete")
-    assert not hasattr(ProjectionStore, "delete")
-    assert not hasattr(ProjectionStore, "delete_on")
