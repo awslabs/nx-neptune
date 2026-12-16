@@ -15,7 +15,7 @@ import os
 from contextlib import contextmanager
 import asyncio
 from asyncio import Future
-from unittest.mock import MagicMock, patch, call, ANY
+from unittest.mock import MagicMock, patch, call, ANY, AsyncMock
 
 import pytest
 import networkx as nx
@@ -977,12 +977,13 @@ class TestTeardownAfterASetupOrSyncFailure:
         import_s3_bucket=None,
         destroy_instance=True,
         save_snapshot=False,
+        export_s3_bucket=None,
     ):
         config = MagicMock(spec=NeptuneConfig)
         config.graph_id = graph_id
         config.create_new_instance = create_new_instance
         config.destroy_instance = destroy_instance
-        config.export_s3_bucket = None
+        config.export_s3_bucket = export_s3_bucket
         config.import_s3_bucket = import_s3_bucket
         config.restore_snapshot = None
         config.skip_graph_reset = True
@@ -1085,6 +1086,24 @@ class TestTeardownAfterASetupOrSyncFailure:
         # the teardown clearing it, which is the call with None.
         assert call(None) not in set_graph_id.call_args_list
 
+    def test_a_kept_instance_is_named_in_a_warning(self, caplog):
+        """destroy_instance=False leaves a billed graph, so say which one.
+
+        Nothing else mentions it again: the call failed, so the id is not in
+        the return value, and the global config may be overwritten by another
+        call before the user looks.
+        """
+        config = self._config(destroy_instance=False)
+
+        with self._patched(config, sync=RuntimeError("sync boom")) as (delete, _):
+            with caplog.at_level(logging.WARNING):
+                with pytest.raises(RuntimeError, match="sync boom"):
+                    configure_if_nx_active()(self._algorithm)(nx.Graph())
+
+        delete.assert_not_called()
+        warnings = [r for r in caplog.records if r.levelno >= logging.WARNING]
+        assert any("g-created" in r.getMessage() for r in warnings)
+
     def test_the_graph_this_call_created_is_deleted_not_the_configs_current_one(self):
         """Ownership is an id, not a flag plus a read of global state.
 
@@ -1129,21 +1148,43 @@ class TestTeardownAfterASetupOrSyncFailure:
 
         delete.assert_called_once_with("g-accepted")
 
-    def test_a_failed_success_teardown_still_releases_the_created_graph(self):
-        """The success teardown is inside the `try`, not an `else`.
+    def test_a_failed_success_teardown_keeps_the_created_graph(self, caplog):
+        """A failing success teardown must not destroy the graph.
 
-        `save_snapshot` raises "Not implemented yet" before the destroy step is
-        reached. From an `else` that exception escaped the failure handler, so
-        the instance this call created was left running and billed — the exact
-        leak this path exists to close.
+        The teardown's own export is the step most likely to fail, and it is
+        the one that preserves the data. Destroying the graph after it fails
+        loses data that was never written anywhere else. A graph left running
+        can still be deleted; an export that never happened cannot be redone.
         """
+        import logging
+
         config = self._config(save_snapshot="snap-1")
 
         with self._patched(config) as (delete, _):
-            with pytest.raises(Exception, match="Not implemented yet"):
-                configure_if_nx_active()(self._algorithm)(nx.Graph())
+            with caplog.at_level(logging.ERROR):
+                with pytest.raises(Exception, match="Not implemented yet"):
+                    configure_if_nx_active()(self._algorithm)(nx.Graph())
 
-        delete.assert_called_once_with("g-created")
+        delete.assert_not_called()
+        assert "g-created" in caplog.text
+
+    def test_a_failed_export_in_the_teardown_keeps_the_created_graph(self, caplog):
+        """The data-loss case specifically: export fails, graph must survive."""
+        import logging
+
+        config = self._config(export_s3_bucket="s3://b/p/")
+
+        with self._patched(config) as (delete, _):
+            with patch(
+                "nx_neptune.utils.decorators.export_csv_to_s3",
+                new=AsyncMock(side_effect=RuntimeError("export boom")),
+            ):
+                with caplog.at_level(logging.ERROR):
+                    with pytest.raises(RuntimeError, match="export boom"):
+                        configure_if_nx_active()(self._algorithm)(nx.Graph())
+
+        delete.assert_not_called()
+        assert "g-created" in caplog.text
 
     def test_an_interrupt_names_the_graph_it_leaves_running(self, caplog):
         """No teardown on Ctrl-C, but the id must not vanish with the session."""
@@ -1302,3 +1343,88 @@ class TestTeardownInARunningEventLoop:
         delete.assert_not_called()
         set_graph_id.assert_not_called()
         assert not [r for r in caplog.records if r.levelno >= logging.ERROR]
+
+
+class TestRunCoroutineInterruptHandling:
+    """`_run_coroutine` must not join the worker when the caller is interrupted.
+
+    Shutting the pool down in a `finally` waited by default, so a Ctrl-C during
+    a long poll appeared to do nothing: the interrupt was raised from
+    `.result()`, then the join blocked until the coroutine finished anyway.
+    """
+
+    @staticmethod
+    def _pool_class(record, result=None, error=None):
+        class _Pool:
+            def __init__(self, *args, **kwargs):
+                pass
+
+            def submit(self, fn, coro):
+                # The stub never runs it, so close it rather than leaving an
+                # un-awaited coroutine behind.
+                coro.close()
+                future = MagicMock()
+                if error is not None:
+                    future.result.side_effect = error
+                else:
+                    future.result.return_value = result
+                return future
+
+            def shutdown(self, **kwargs):
+                record.append(kwargs)
+
+        return _Pool
+
+    @staticmethod
+    def _running_loop():
+        loop = MagicMock()
+        loop.is_running.return_value = True
+        return loop
+
+    @staticmethod
+    async def _coro():
+        return "done"
+
+    def test_an_interrupt_does_not_wait_for_the_worker(self):
+        from nx_neptune.utils import decorators
+
+        calls = []
+        with patch.object(
+            decorators.concurrent.futures,
+            "ThreadPoolExecutor",
+            self._pool_class(calls, error=KeyboardInterrupt),
+        ):
+            with pytest.raises(KeyboardInterrupt):
+                decorators._run_coroutine(self._coro(), self._running_loop())
+
+        assert calls == [{"wait": False, "cancel_futures": True}]
+
+    def test_normal_completion_joins_the_worker(self):
+        from nx_neptune.utils import decorators
+
+        calls = []
+        with patch.object(
+            decorators.concurrent.futures,
+            "ThreadPoolExecutor",
+            self._pool_class(calls, result="done"),
+        ):
+            assert (
+                decorators._run_coroutine(self._coro(), self._running_loop()) == "done"
+            )
+
+        assert calls == [{"wait": True}]
+
+    def test_an_ordinary_failure_also_does_not_wait(self):
+        """The same applies to any exception: nothing is gained by joining."""
+        from nx_neptune.utils import decorators
+
+        calls = []
+        with patch.object(
+            decorators.concurrent.futures,
+            "ThreadPoolExecutor",
+            self._pool_class(calls, error=RuntimeError("boom")),
+        ):
+            with pytest.raises(RuntimeError, match="boom"):
+                decorators._run_coroutine(self._coro(), self._running_loop())
+
+        assert calls == [{"wait": False, "cancel_futures": True}]

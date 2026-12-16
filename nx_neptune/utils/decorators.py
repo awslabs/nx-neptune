@@ -55,13 +55,10 @@ def configure_if_nx_active():
 
             logger.debug(f"configure_if_nx_active: {func.__name__}")
             graph = args[0]
-            # The graph *this* call created, or None if it reused one. Held as an
-            # id rather than a bool: the config is a single process-global object
-            # (`networkx.config.backends.neptune`) that `set_config_graph_id`
-            # overwrites, so by the time a failure lands the global may name a
-            # graph belonging to another call. Deleting whatever it holds then
-            # destroys someone else's graph and leaks this one. A bool can say
-            # "this call created something" but not *which* something.
+            # Id of the graph this call created, None if it reused one. An id
+            # rather than a bool, and never read back from the global config: a
+            # concurrent call can overwrite that, and then "something was
+            # created" is not enough to know what to delete.
             created_graph_id: str | None = None
 
             neptune_config = get_config()
@@ -107,27 +104,10 @@ def configure_if_nx_active():
                 # Call algorithm
                 rv = func(*converted_args, **kwargs)
 
-                # Inside the `try`, deliberately, not in an `else`. The success
-                # teardown can itself raise — `export_csv_to_s3` can fail, and
-                # `save_snapshot` or `reset_graph` raise "Not implemented yet"
-                # *before* the destroy step is reached. From an `else` that
-                # exception escaped the handler below, leaving the instance this
-                # call created running and billed: the very leak this path exists
-                # to close.
-                if neptune_config.graph_id is not None:
-                    _run_coroutine(
-                        _execute_teardown_routines_on_graph(na_graph, neptune_config),
-                        loop,
-                    )
-                return rv
             except (KeyboardInterrupt, SystemExit):
-                # Control flow, not a failure: run no teardown, so a Ctrl-C is
-                # not turned into a delete. But name the graph on the way out —
-                # interrupting a long call is how a notebook user abandons one,
-                # and while the id survives in the global config for the rest of
-                # the session, restarting the kernel is the usual next step and
-                # loses it. After that nothing left running can delete the graph,
-                # so this log line is the only record the user has.
+                # Interrupts skip teardown, so a Ctrl-C is never turned into a
+                # delete. Log the created id so it can be deleted by hand: a
+                # kernel restart is the usual next step and loses it.
                 if created_graph_id is not None:
                     logger.warning(
                         "Interrupted after creating graph %s; it was left running "
@@ -138,6 +118,33 @@ def configure_if_nx_active():
             except BaseException:
                 _teardown_after_failure(created_graph_id, loop)
                 raise
+
+            # OUTSIDE the failure handler, deliberately. The success teardown
+            # can raise, and its export is both the step most likely to fail and
+            # the one that preserves the data. Routed into the failure teardown,
+            # that exception would destroy the graph whose data was never
+            # written anywhere else. A graph left running can still be deleted;
+            # an export that never happened cannot be redone, so this leans
+            # towards leaking a billed graph and saying so.
+            if neptune_config.graph_id is not None:
+                try:
+                    _run_coroutine(
+                        _execute_teardown_routines_on_graph(na_graph, neptune_config),
+                        loop,
+                    )
+                except (KeyboardInterrupt, SystemExit):
+                    raise
+                except BaseException:
+                    if created_graph_id is not None:
+                        logger.error(
+                            "Teardown failed after creating graph %s; it was left "
+                            "running and is billed, and its data was not exported. "
+                            "Delete it by hand once the data is recovered or is "
+                            "not wanted.",
+                            created_graph_id,
+                        )
+                    raise
+            return rv
 
         return wrapper
 
@@ -150,9 +157,21 @@ def _run_coroutine(coro, loop):
         # asyncio.run cannot nest in a running loop, so use a worker thread.
         pool = concurrent.futures.ThreadPoolExecutor(max_workers=1)
         try:
-            return pool.submit(asyncio.run, coro).result()
-        finally:
-            pool.shutdown()
+            result = pool.submit(asyncio.run, coro).result()
+        except BaseException:
+            # Do NOT join the worker here. `shutdown()` waits by default, so
+            # shutting down in a `finally` made a Ctrl-C during a long poll (an
+            # instance becoming available, an import, an export) appear to do
+            # nothing: the interrupt was raised from `.result()`, then the join
+            # blocked for minutes until the coroutine finished anyway.
+            #
+            # The thread is left running, which is the lesser problem: it is
+            # doing the work the user already started, and the interrupt handler
+            # logs the created graph id so nothing is lost track of.
+            pool.shutdown(wait=False, cancel_futures=True)
+            raise
+        pool.shutdown(wait=True)
+        return result
     return asyncio.run(coro)
 
 
@@ -167,10 +186,7 @@ def _teardown_after_failure(created_graph_id: str | None, loop) -> None:
     try:
         _run_coroutine(_execute_failure_teardown(created_graph_id, get_config()), loop)
     except (KeyboardInterrupt, SystemExit):
-        # An interrupt is the user's instruction, not a teardown failure. It was
-        # previously swallowed here, which contradicted the wrapper's own policy
-        # of never turning a Ctrl-C into a delete: the user pressed it and
-        # nothing happened.
+        # Don't swallow interrupts.
         raise
     except Exception:
         logger.error(
@@ -202,6 +218,14 @@ async def _execute_failure_teardown(
     if created_graph_id is None:
         return
     if not neptune_config.destroy_instance:
+        # Named, not silently dropped: this call created the graph and the call
+        # failed, so nothing else is going to mention it again.
+        logger.warning(
+            "Call failed after creating graph %s. destroy_instance is not set, so "
+            "it was left running and is billed. Delete it by hand if it is not "
+            "wanted.",
+            created_graph_id,
+        )
         return
 
     logger.debug(f"Destroy instance created by this call: {created_graph_id}")
@@ -257,11 +281,6 @@ async def _execute_setup_new_graph(
 
         logger.debug("Create empty instance")
         config = neptune_config.create_new_instance
-        # Passed down, not just applied to the return value: create_na_instance
-        # reports the id as soon as creation is *accepted* and then waits for the
-        # graph to become available. If that wait throws, the graph exists in AWS
-        # but this call never returns, so an id captured only here would miss the
-        # one case that leaves a graph nobody can name.
         graph_id = await create_na_instance(
             config if isinstance(config, dict) else None,
             on_created=on_created,
@@ -291,11 +310,6 @@ async def _execute_setup_new_graph(
     else:
         logger.debug("Create empty instance")
         config = neptune_config.create_new_instance
-        # Passed down, not just applied to the return value: create_na_instance
-        # reports the id as soon as creation is *accepted* and then waits for the
-        # graph to become available. If that wait throws, the graph exists in AWS
-        # but this call never returns, so an id captured only here would miss the
-        # one case that leaves a graph nobody can name.
         graph_id = await create_na_instance(
             config if isinstance(config, dict) else None,
             on_created=on_created,
