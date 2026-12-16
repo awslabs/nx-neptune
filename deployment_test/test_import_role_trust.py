@@ -24,15 +24,20 @@ Forms tried:
   account_only   - StringEquals aws:SourceAccount
   arn_only       - ArnLike aws:SourceArn arn:<partition>:neptune-graph:<region>:<acct>:graph/*
   arn_only_wild  - ArnLike aws:SourceArn arn:<partition>:neptune-graph:<region>:<acct>:*
-                   THE FORM THE TEMPLATE NOW SHIPS. Differs from arn_only: the bare ``:*``
-                   also covers import-task/, export-task/ and snapshot/ ARNs, so it passes
-                   where arn_only fails if the service sends an import-task ARN.
-  combined       - account_only + arn_only_wild, the template's PREVIOUS trust statement
-                   (cloudformation-templates/nx-neptune-sagemaker.json before this change)
-  no_condition   - DIAGNOSTIC CONTROL ONLY. Not a candidate; never a recommendation.
+                   Shipped nowhere; a candidate that was considered and not adopted.
+                   Differs from arn_only: the bare ``:*`` also covers import-task/,
+                   export-task/ and snapshot/ ARNs, so it passes where arn_only fails if
+                   the service sends an import-task ARN.
+  combined       - account_only + arn_only_wild. THE FORM ``NotebookRole`` STILL CARRIES
+                   on its neptune-graph statement (unchanged by this PR), which is why a
+                   path that passes the notebook role cannot import.
+  no_condition   - THE FORM THE TEMPLATE SHIPS ON ``ImportRole`` (Sid
+                   ``NeptuneGraphAssumeUnconditioned``). This is the verdict that decides
+                   the shipped stack.
 
-The pair that decides the shipped template is arn_only_wild (does it work?) and combined
-(did the old form really fail?). account_only and arn_only isolate which part is at fault.
+no_condition is the verdict that matters for the shipped template. combined says whether
+the NotebookRole form really is the one the service rejects. account_only and arn_only
+isolate which condition key is at fault; arn_only_wild records a candidate not adopted.
 
 The S3 prefix must contain CSV import data. Run it deliberately.
 
@@ -40,6 +45,10 @@ Requirements:
   - NX_RUN_TRUST_MEASUREMENT=1     - explicit opt-in; without it the module is skipped,
                                      so `make integ-test` does not create IAM roles or
                                      import five times into the shared graph
+  - NX_TRUST_TEST_ALLOW_RESET      - must equal NETWORKX_GRAPH_ID. A second gate on the
+                                     reset, because `make deployment-test` sets
+                                     NX_RUN_TRUST_MEASUREMENT=1 itself; this one names
+                                     the graph whose data you accept losing
   - NETWORKX_GRAPH_ID              - live Neptune Analytics graph
   - NETWORKX_S3_EXPORT_BUCKET_PATH - S3 prefix with CSV data to import. Read for the
                                      imports; the export case writes to a SIBLING prefix
@@ -78,12 +87,22 @@ S3_BUCKET = os.environ.get("NETWORKX_S3_EXPORT_BUCKET_PATH")
 # This is a measurement, not a regression test: ask for it explicitly.
 RUN_MEASUREMENT = os.environ.get("NX_RUN_TRUST_MEASUREMENT") == "1"
 
+# SECOND GATE, because the first one is not a real opt-in: `make deployment-test`
+# sets NX_RUN_TRUST_MEASUREMENT=1 itself, so running the target would be enough to
+# reset a graph. This one cannot be set by the Makefile on the operator's behalf —
+# it has to name the graph they are willing to lose, and it must match.
+ALLOW_RESET = os.environ.get("NX_TRUST_TEST_ALLOW_RESET")
+RESET_ALLOWED = bool(NETWORKX_GRAPH_ID) and ALLOW_RESET == NETWORKX_GRAPH_ID
+
 pytestmark = pytest.mark.skipif(
-    not (RUN_MEASUREMENT and S3_BUCKET and NETWORKX_GRAPH_ID),
+    not (RUN_MEASUREMENT and S3_BUCKET and NETWORKX_GRAPH_ID and RESET_ALLOWED),
     reason=(
-        "Set NX_RUN_TRUST_MEASUREMENT=1 (plus NETWORKX_S3_EXPORT_BUCKET_PATH and "
-        "NETWORKX_GRAPH_ID) to run the trust measurement. It creates IAM roles and "
-        "imports five times into the graph without resetting it."
+        "Set NX_RUN_TRUST_MEASUREMENT=1, NETWORKX_S3_EXPORT_BUCKET_PATH, "
+        "NETWORKX_GRAPH_ID, and NX_TRUST_TEST_ALLOW_RESET to the same graph id to run "
+        "the trust measurement. It creates IAM roles, imports five times, and RESETS "
+        "the graph with skipSnapshot=True (its data is destroyed, with no snapshot) "
+        "before the one import whose outcome is asserted. Two cases are asserted: the "
+        "shipped no_condition import must succeed, and the export must succeed."
     ),
 )
 
@@ -114,13 +133,14 @@ def _trust_policy(form, partition, region, account):
     conditions = {
         "account_only": source_account,
         "arn_only": source_arn,
-        # The form the template actually ships. Distinct from arn_only: ":*" also covers
-        # import-task/, export-task/ and snapshot/ ARNs, so if the service sends an
-        # import-task ARN this passes where arn_only fails. Without this form a green run
-        # would say nothing about the deployed template.
+        # A candidate that was considered and not adopted. Distinct from arn_only: ":*"
+        # also covers import-task/, export-task/ and snapshot/ ARNs, so if the service
+        # sends an import-task ARN this passes where arn_only fails.
         "arn_only_wild": template_source_arn,
+        # The form NotebookRole still carries on its neptune-graph statement.
         "combined": {**source_account, **template_source_arn},
-        "no_condition": None,  # diagnostic control only
+        # The form ImportRole ships: no condition at all.
+        "no_condition": None,
     }[form]
     statement = {
         "Effect": "Allow",
@@ -294,11 +314,11 @@ def outcomes(request):
         r = results.get(form)
         label = form
         if form == "no_condition":
-            label += " [DIAGNOSTIC CONTROL ONLY]"
+            label += " [THE FORM ImportRole SHIPS — this is the verdict that matters]"
         elif form == "arn_only_wild":
-            label += " [THE FORM THE TEMPLATE SHIPS — this is the verdict that matters]"
+            label += " [candidate, not adopted]"
         elif form == "combined":
-            label += " [the template's PREVIOUS form, expected to fail]"
+            label += " [the form NotebookRole carries, expected to fail]"
         lines.append(f"{label}: {r['verdict'] if r else 'NOT RUN'}")
         if r and r.get("detail"):
             lines.append(f"    {r['detail']}")

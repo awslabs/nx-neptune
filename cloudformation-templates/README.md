@@ -175,12 +175,19 @@ output and set in the notebook as `NETWORKX_S3_IAM_ROLE_ARN`. It exists because 
 measurement below.
 
 **`ImportRole` covers the NetworkX backend only.** It takes effect where the library reads
-`NETWORKX_S3_IAM_ROLE_ARN`. `SessionManager` does not read it: it resolves its import role from
-the STS caller identity and passes that to `StartImportTask`, so on this stack it passes
-`NotebookRole` — whose `neptune-graph` trust keeps the conditioned statement, and is therefore
-rejected for exactly the reason measured below. `SessionManager`-driven imports on this stack
-are not expected to work until it can be pointed at a separate import role; that is tracked
-separately and is not addressed here.
+`NETWORKX_S3_IAM_ROLE_ARN` — that is, `nx.config.backends.neptune.s3_iam_role` via
+`na_graph.get_config()`. These paths resolve their role from the STS caller identity instead,
+so on this stack they pass `NotebookRole`, whose `neptune-graph` trust keeps the conditioned
+statement and is rejected for exactly the reason measured below:
+
+| Entry point | Status |
+| --- | --- |
+| `SessionManager` (import, export, preflight) | fixed by #685 |
+| `create_na_instance_with_s3_import` — used by `notebooks/session_manager_comprehensive_demo.ipynb` | fixed by #685 |
+| The proxy UI | runs as its own role; out of scope here |
+
+Until #685 lands, imports driven through those first two paths on this stack are not expected
+to work. Nothing in this PR changes them.
 
 #### What was measured
 
@@ -254,12 +261,9 @@ statement, which means it still cannot be used for import — but it also holds 
 administration, Glue table writes and broader S3 access, and an unconditioned service trust on
 a role that powerful is a much larger grant than the same trust on `ImportRole`.
 
-Note the key-policy asymmetry: the staging bucket's KMS key names `NotebookRole` explicitly but
-not `ImportRole`. `ImportRole` reaches the key through the key policy's `AllowRootAccount`
-statement, which delegates to IAM. Naming it explicitly is not possible — the key policy would
-depend on `ImportRole` while `ImportRole`'s policy already depends on the key, and CloudFormation
-rejects that as circular. `NotebookRole` can be named only because its permissions live in the
-separate `NeptuneAccessPolicy` rather than inline.
+The staging key's policy names `NotebookRole` but not `ImportRole` (naming it would create a
+CloudFormation dependency cycle). `ImportRole` gets key access through the `AllowRootAccount`
+delegation to IAM.
 
 See also the import-role requirements in the Getting Started prerequisites, which document the
 same unconditioned-trust requirement for roles you build yourself.
@@ -270,20 +274,28 @@ The measurement lives in `deployment_test/`, not `integ_test/`: the latter exerc
 library against AWS resources, while this checks the behaviour of what the template deploys. It
 has its own make target, so a routine `make integ-test` cannot trigger it.
 
-It still needs an explicit `NX_RUN_TRUST_MEASUREMENT=1` on top of `NETWORKX_GRAPH_ID` and
-`NETWORKX_S3_EXPORT_BUCKET_PATH`, and is skipped without it, because it creates and deletes
-throwaway IAM roles prefixed `nxn-trusttest-`, starts real imports, and adds data to the graph
-without resetting it. Point it at a disposable graph:
+**It destroys the graph's data.** Before the one import whose outcome is asserted it calls
+`reset_graph` with `skipSnapshot=True`, so there is no snapshot to restore from. It also
+creates and deletes throwaway IAM roles prefixed `nxn-trusttest-` and starts real imports.
+Point it at a disposable graph.
+
+`make deployment-test` sets `NX_RUN_TRUST_MEASUREMENT=1` itself, so that variable is not the
+opt-in. The reset is gated separately on `NX_TRUST_TEST_ALLOW_RESET`, which must equal
+`NETWORKX_GRAPH_ID` — naming the graph you accept losing is the opt-in, and the module is
+skipped without it:
 
 ```bash
-NETWORKX_GRAPH_ID=g-xxxxx NETWORKX_S3_EXPORT_BUCKET_PATH=s3://<bucket>/<prefix>/ \
+NETWORKX_GRAPH_ID=g-xxxxx \
+  NX_TRUST_TEST_ALLOW_RESET=g-xxxxx \
+  NETWORKX_S3_EXPORT_BUCKET_PATH=s3://<bucket>/<prefix>/ \
   make deployment-test
 ```
 
 The export case writes to a sibling prefix, `<prefix>-trust-export-<run-id>/`, so that its own
 output is never fed back into a later import, and empties it afterwards on a best-effort basis.
 
-It records a verdict per form and asserts nothing about which one passes, so a green run is not
-a result — read the per-form summary it prints. The IAM propagation wait is
+It records a verdict per form, and asserts two of them: the shipped `no_condition` import must
+succeed, and the export must succeed. The conditioned forms are record-only — read the per-form
+summary it prints for those. The IAM propagation wait is
 `NX_TRUST_TEST_IAM_WAIT_SECONDS` (default 20 seconds); raise it if a form is rejected
 unexpectedly, since too short a wait looks the same as a refused trust.
