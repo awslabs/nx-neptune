@@ -2,7 +2,6 @@
 # SPDX-License-Identifier: Apache-2.0
 
 import logging
-import time
 from functools import partial
 
 from botocore.exceptions import ClientError
@@ -11,6 +10,7 @@ from nx_neptune_proxy.config import get_settings
 from nx_neptune_proxy.services.projection_service import projection_service
 from nx_neptune_proxy.services.projection_store import Projection, store
 from nx_neptune_proxy.utils.sanitize import sanitize_error_message
+from nx_neptune_proxy.utils.step_timer import StepTimer
 
 logger = logging.getLogger(__name__)
 
@@ -38,9 +38,7 @@ async def run_pipeline(projection: Projection) -> None:
     graph_name = f"{get_settings().graph_prefix}{projection.graph_name}"
     s3_location = projection.s3_staging_bucket.rstrip("/") + f"/{projection.id}/"  # type: ignore[union-attr]  # noqa: E501
 
-    timings: dict[str, float] = {}
-    pipeline_start = time.perf_counter()
-    step_start = pipeline_start
+    timer = StepTimer()
 
     try:
         projection_service.update(projection.id, status="importing")
@@ -93,17 +91,16 @@ async def run_pipeline(projection: Projection) -> None:
                 progress=25,
             )
             await sm.reset_graph(graph.name)
+            timer.add_step("graph_reset")
         else:
             # Brand new graph — no reset needed
             graph = await sm.create_graph(
                 config={"provisionedMemory": projection.graph_memory_gb},
                 on_created=partial(_record_graph, projection.id),
             )
-        graph_step = "graph_reset" if existing else "graph_creation"
-        timings[graph_step] = time.perf_counter() - step_start
+            timer.add_step("graph_creation")
 
         # Step 2: Athena query + CSV import
-        step_start = time.perf_counter()
         _update(
             projection.id,
             step="athena_import",
@@ -119,7 +116,7 @@ async def run_pipeline(projection: Projection) -> None:
             database=projection.database,
             remove_buckets=True,
         )
-        timings["athena_import"] = time.perf_counter() - step_start
+        timer.add_step("athena_import")
         _update(
             projection.id, step="athena_import", label="Import complete", progress=90
         )
@@ -127,20 +124,10 @@ async def run_pipeline(projection: Projection) -> None:
         # Step 3: Done
         _update(projection.id, step="ready", label="Graph ready", progress=100)
         projection_service.update(projection.id, status="complete")
-        logger.info(
-            "Projection %s: pipeline complete in %.1fs (%s)",
-            projection.id,
-            time.perf_counter() - pipeline_start,
-            _format_timings(timings),
-        )
+        logger.info("Projection %s pipeline complete:\n%s", projection.id, timer)
 
     except Exception as e:
-        logger.exception(
-            "Pipeline failed for projection %s after %.1fs (%s)",
-            projection.id,
-            time.perf_counter() - pipeline_start,
-            _format_timings(timings) or "no step completed",
-        )
+        logger.exception("Projection %s pipeline failed:\n%s", projection.id, timer)
         if hasattr(e, "response"):
             err = e.response.get("Error", {})
             error_msg = f"{err.get('Code', 'Error')}: {err.get('Message', str(e))}"
@@ -160,11 +147,6 @@ def _record_graph(projection_id: str, graph_id: str) -> None:
         graph_id=graph_id,
         graph_endpoint=f"https://{graph_id}.neptune-graph.amazonaws.com",
     )
-
-
-def _format_timings(timings: dict[str, float]) -> str:
-    """Render step durations as 'step: 1.2s, step: 3.4s' in execution order."""
-    return ", ".join(f"{step}: {secs:.1f}s" for step, secs in timings.items())
 
 
 def _update(projection_id: str, step: str, label: str, progress: float) -> None:
