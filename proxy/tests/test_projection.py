@@ -286,7 +286,9 @@ async def test_execute_rejects_missing_required_field(client, field, value, labe
         body[field] = value
     pid = (await client.post("/api/v0/projection", json=body)).json()["id"]
 
-    with patch("nx_neptune_proxy.routers.projection.run_pipeline_in_thread") as mock_run:
+    with patch(
+        "nx_neptune_proxy.routers.projection.run_pipeline_in_thread"
+    ) as mock_run:
         resp = await client.post(f"/api/v0/projection/{pid}/execute")
     assert resp.status_code == 400
     assert resp.json()["detail"] == f"Missing required fields: {label}."
