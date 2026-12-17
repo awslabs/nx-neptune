@@ -137,9 +137,9 @@ async def run_pipeline(projection: Projection) -> None:
 def run_pipeline_in_thread(projection: Projection) -> None:
     """Run the pipeline on its own event loop in a worker thread.
 
-    The pipeline makes blocking boto3 calls (e.g. the graph create request can
-    take about a minute). On the server's event loop they would freeze every
-    request. As a sync background task, Starlette runs this in its thread pool.
+    The pipeline makes blocking boto3 calls with unpredictable response times.
+    On the server's event loop they would freeze every request, so Starlette
+    runs this sync wrapper in its thread pool instead.
     """
     asyncio.run(run_pipeline(projection))
 
