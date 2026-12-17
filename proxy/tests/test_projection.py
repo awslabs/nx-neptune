@@ -4,9 +4,11 @@
 from unittest.mock import MagicMock, patch
 
 import pytest
+from botocore.exceptions import ClientError
 from httpx import ASGITransport, AsyncClient
 
 from nx_neptune_proxy.app import app
+from nx_neptune_proxy.routers.projection import _is_not_found
 from nx_neptune_proxy.auth import get_token
 from nx_neptune_proxy.services.db import connection
 from nx_neptune_proxy.services.project_store import store as project_store
@@ -291,6 +293,127 @@ async def test_execute_rejects_missing_required_field(client, field, value, labe
     assert resp.status_code == 400
     assert resp.json()["detail"] == f"Missing required fields: {label}."
     mock_run.assert_not_called()
+
+
+# --- Delete graph ---
+
+
+@pytest.mark.asyncio
+@patch("nx_neptune_proxy.routers.projection.ClientFactory")
+async def test_delete_graph_already_gone_archives_projection(mock_cf, client):
+    pid = (await client.post("/api/v0/projection", json=SAMPLE_BODY())).json()["id"]
+    store.update(pid, status="complete", graph_id="g-gone")
+    mock_neptune = MagicMock()
+    mock_neptune.get_graph.side_effect = ClientError(
+        {"Error": {"Code": "ResourceNotFoundException", "Message": "gone"}},
+        "GetGraph",
+    )
+    mock_cf.return_value.neptune.return_value = mock_neptune
+
+    resp = await client.post(f"/api/v0/projection/{pid}/delete-graph")
+
+    assert resp.status_code == 202
+    assert resp.json()["status"] == "archived"
+    mock_neptune.delete_graph.assert_not_called()
+    p = store.get(pid)
+    assert p.status == "archived"
+    assert p.graph_id is None
+
+
+@pytest.mark.asyncio
+@patch(
+    "nx_neptune_proxy.utils.aws_helper.get_settings",
+    return_value=MagicMock(graph_prefix="nxp-"),
+)
+@patch("nx_neptune_proxy.routers.projection.ClientFactory")
+async def test_delete_graph_existing_starts_deletion(mock_cf, _settings, client):
+    pid = (await client.post("/api/v0/projection", json=SAMPLE_BODY())).json()["id"]
+    store.update(pid, status="complete", graph_id="g-1")
+    mock_neptune = MagicMock()
+    mock_neptune.get_graph.side_effect = [
+        {"name": "nxp-demo"},  # the guard
+        ClientError(  # the poll after delete: graph is gone
+            {"Error": {"Code": "ResourceNotFoundException", "Message": "gone"}},
+            "GetGraph",
+        ),
+    ]
+    mock_cf.return_value.neptune.return_value = mock_neptune
+
+    with patch("nx_neptune_proxy.routers.projection.asyncio.sleep"):
+        resp = await client.post(f"/api/v0/projection/{pid}/delete-graph")
+
+    assert resp.status_code == 202
+    assert resp.json()["status"] == "deleting"
+    mock_neptune.delete_graph.assert_called_once_with(
+        graphIdentifier="g-1", skipSnapshot=True
+    )
+
+
+@pytest.mark.asyncio
+@patch(
+    "nx_neptune_proxy.utils.aws_helper.get_settings",
+    return_value=MagicMock(graph_prefix="nxp-"),
+)
+@patch("nx_neptune_proxy.routers.projection.ClientFactory")
+async def test_delete_graph_unmanaged_is_rejected(mock_cf, _settings, client):
+    pid = (await client.post("/api/v0/projection", json=SAMPLE_BODY())).json()["id"]
+    store.update(pid, status="complete", graph_id="g-2")
+    mock_neptune = MagicMock()
+    mock_neptune.get_graph.return_value = {"name": "foreign-graph"}
+    mock_cf.return_value.neptune.return_value = mock_neptune
+
+    resp = await client.post(f"/api/v0/projection/{pid}/delete-graph")
+
+    assert resp.status_code == 403
+    mock_neptune.delete_graph.assert_not_called()
+
+
+# --- _is_not_found ---
+
+
+def _client_error(code):
+    return ClientError({"Error": {"Code": code, "Message": "m"}}, "GetGraph")
+
+
+def test_is_not_found_true_for_resource_not_found():
+    assert _is_not_found(_client_error("ResourceNotFoundException")) is True
+
+
+def test_is_not_found_false_for_other_aws_error():
+    assert _is_not_found(_client_error("AccessDeniedException")) is False
+
+
+class _NoCode:
+    response = {"Error": {}}
+
+
+class _ErrorNotDict:
+    response = {"Error": "ResourceNotFoundException"}
+
+
+class _ResponseNotDict:
+    response = "ResourceNotFoundException"
+
+
+@pytest.mark.parametrize(
+    "junk",
+    [
+        None,
+        "ResourceNotFoundException",
+        404,
+        3.5,
+        [],
+        {},
+        {"response": {"Error": {"Code": "ResourceNotFoundException"}}},
+        object(),
+        ValueError("ResourceNotFoundException"),
+        _NoCode(),
+        _ErrorNotDict(),
+        _ResponseNotDict(),
+    ],
+)
+def test_is_not_found_false_for_junk(junk):
+    assert _is_not_found(junk) is False
 
 
 # --- List projections ---

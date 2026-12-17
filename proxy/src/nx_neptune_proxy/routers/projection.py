@@ -41,7 +41,6 @@ from nx_neptune_proxy.services.projection_service import (
 from nx_neptune_proxy.utils import unpack_query_results
 from nx_neptune_proxy.utils.aws_helper import (
     assert_managed_graph,
-    get_graph_or_exception,
 )
 from nx_neptune_proxy.utils.sanitize import sanitize_error_message
 
@@ -257,13 +256,68 @@ def delete_projection(projection_id: str):
     return {"id": p.id, "status": "deleted"}
 
 
+def _is_not_found(e: object) -> bool:
+    """True if the AWS error says the resource does not exist.
+
+    Anything that is not a well-formed AWS error returns False.
+    """
+    try:
+        return e.response["Error"]["Code"] == "ResourceNotFoundException"  # type: ignore[attr-defined]
+    except (AttributeError, KeyError, TypeError):
+        return False
+
+
+def _mark_archived(projection_id: str) -> None:
+    """Archive the projection and drop its graph reference."""
+    projection_service.update(
+        projection_id,
+        status="archived",
+        graph_id=None,
+        graph_endpoint=None,
+        step=None,
+        step_label=None,
+        progress=0,
+    )
+
+
+async def _delete_graph(projection_id: str, graph_id: str) -> None:
+    """Delete the Neptune graph, wait until it is gone, then archive the projection."""
+    client = ClientFactory().neptune()
+    try:
+        client.delete_graph(graphIdentifier=graph_id, skipSnapshot=True)
+    except ClientError as e:
+        if not _is_not_found(e):
+            projection_service.update(
+                projection_id, status="failed", error=sanitize_error_message(str(e))
+            )
+            return
+    # Poll until gone
+    for _ in range(60):
+        await asyncio.sleep(10)
+        try:
+            client.get_graph(graphIdentifier=graph_id)
+        except ClientError:
+            break
+    else:
+        projection_service.update(
+            projection_id,
+            status="failed",
+            error="Timeout waiting for graph deletion",
+        )
+        return
+    _mark_archived(projection_id)
+
+
 @router.post(
     "/{projection_id}/delete-graph",
     summary="Delete associated graph and archive projection",
     status_code=202,
 )
 def delete_projection_graph(projection_id: str, background_tasks: BackgroundTasks):
-    """Delete the Neptune graph in background, then mark projection as archived."""
+    """Delete the Neptune graph in background, then mark projection as archived.
+
+    If the graph no longer exists, there is nothing to delete: archive right away.
+    """
     p = _get_projection_or_404(projection_id)
     if not p.graph_id:
         raise HTTPException(
@@ -272,9 +326,16 @@ def delete_projection_graph(projection_id: str, background_tasks: BackgroundTask
     if p.status == "deleting":
         raise HTTPException(status_code=409, detail="Already deleting")
 
-    # Prefix guard: only delete graphs managed by this tool
     client = ClientFactory().neptune()
-    resp = get_graph_or_exception(client, p.graph_id)
+    try:
+        resp = client.get_graph(graphIdentifier=p.graph_id)
+    except ClientError as e:
+        if not _is_not_found(e):
+            raise
+        _mark_archived(projection_id)
+        return {"id": p.id, "status": "archived"}
+
+    # Prefix guard: only delete graphs managed by this tool
     assert_managed_graph(resp.get("name"))
 
     projection_service.update(
@@ -283,42 +344,7 @@ def delete_projection_graph(projection_id: str, background_tasks: BackgroundTask
         step="graph_delete",
         step_label="Deleting graph",
     )
-
-    async def _delete_graph():
-        client = ClientFactory().neptune()
-        try:
-            client.delete_graph(graphIdentifier=p.graph_id, skipSnapshot=True)
-        except ClientError as e:
-            if e.response["Error"]["Code"] != "ResourceNotFoundException":
-                projection_service.update(
-                    projection_id, status="failed", error=sanitize_error_message(str(e))
-                )
-                return
-        # Poll until gone
-        for _ in range(60):
-            await asyncio.sleep(10)
-            try:
-                client.get_graph(graphIdentifier=p.graph_id)
-            except ClientError:
-                break
-        else:
-            projection_service.update(
-                projection_id,
-                status="failed",
-                error="Timeout waiting for graph deletion",
-            )
-            return
-        projection_service.update(
-            projection_id,
-            status="archived",
-            graph_id=None,
-            graph_endpoint=None,
-            step=None,
-            step_label=None,
-            progress=0,
-        )
-
-    background_tasks.add_task(_delete_graph)
+    background_tasks.add_task(_delete_graph, projection_id, p.graph_id)
     return {"id": p.id, "status": "deleting"}
 
 
