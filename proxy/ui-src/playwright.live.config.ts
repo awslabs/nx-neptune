@@ -1,12 +1,14 @@
 import { defineConfig, devices } from "@playwright/test";
-import { livePort, loadLiveEnv } from "./ui-tests-live/config";
+import { livePort, loadLiveEnv, recording } from "./ui-tests-live/config";
 
 // Load the settings file first, so E2E_PORT can come from it.
 loadLiveEnv();
 
 // Live browser tests: they drive the real UI against a real proxy and real AWS, and create
 // real graphs. Run on demand with `make ui-browser-live`; CI does not run them.
-// No screenshots, traces or videos are recorded, so no resource names are written to disk.
+// No screenshots, traces or videos are recorded by default, so no resource names are written to disk.
+// Set E2E_SCREENSHOTS / E2E_VIDEO to record them (see recording() in ui-tests-live/config.ts), or pass
+// --trace on in ARGS for a trace.
 export default defineConfig({
   testDir: "./ui-tests-live",
   fullyParallel: false,
@@ -18,9 +20,8 @@ export default defineConfig({
   globalSetup: "./ui-tests-live/global-setup.ts",
   use: {
     baseURL: `http://127.0.0.1:${livePort()}`,
-    screenshot: "off",
+    ...recording(),
     trace: "off",
-    video: "off",
   },
   projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
 });

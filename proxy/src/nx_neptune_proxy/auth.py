@@ -4,10 +4,8 @@
 """Per-run bearer token for the proxy's own HTTP API.
 
 Gates who may call this proxy's /api/* routes. A fresh, random token is
-generated once per process start and is never logged in full. The server
-Gates who may call this proxy's /api/* routes. A fresh, random token is
-generated once per process start. The server keeps it in localStorage
-only, but it leaves the process in these places:
+generated once per process start and is never logged in full. It leaves
+the process only in these places:
 
 - the launch URL printed to stdout;
 - with OPEN_BROWSER=true, a user-only (0600) temp redirect page that is
