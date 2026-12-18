@@ -80,7 +80,7 @@ pathspec==1.1.1
     # via
     #   black
     #   mypy
-pip-licenses==6.0.1
+pip-licenses==6.0.2
     # via nx-neptune (pyproject.toml)
 platformdirs==4.14.10
     # via
