@@ -48,9 +48,15 @@ jobs:
           python-version: ${{ matrix.python-version }}
 
       # Audits the LOCK FILES, not a resolved environment, which is what makes
-      # the result reproducible: `lock-check` in the CI workflow already proves
-      # requirements.txt and requirements-dev.txt match pyproject.toml, so what
-      # is audited here is exactly what a user installs.
+      # the result reproducible: `lock-check` in the CI workflow proves
+      # requirements.txt, requirements-dev.txt and proxy/requirements.txt match
+      # their pyproject.toml.
+      #
+      # What that does and does not cover. For `pip install nx-neptune` it is
+      # exactly what a user gets. For the proxy IMAGE it holds only because the
+      # Dockerfile installs proxy/requirements.txt and then adds the local
+      # source with --no-deps; installing the source directly would re-resolve
+      # from PyPI and ship a tree this audit never saw.
       - name: Audit pinned dependencies
         run: make audit
 

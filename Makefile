@@ -243,11 +243,18 @@ audit:            ## Scan the pinned dependencies for known vulnerabilities.
 GITLEAKS := gitleaks
 GITLEAKS_FLAGS := --no-banner --redact
 
-# Scope of the history pass. Empty means every commit reachable from HEAD.
-# CI sets it to the pull request's own range so an old finding already on main
-# does not fail an unrelated change. Never `--all`: that reaches every fetched
-# branch, so one contributor's unmerged secret fails everybody's build.
-GITLEAKS_LOG_OPTS ?=
+# Scope of the history pass, as a `git log` revision range.
+#
+# DEFAULTS TO HEAD, AND MUST NOT BE EMPTY. With no --log-opts at all, gitleaks
+# runs `git log --full-history --all`, which reaches every local branch, fetched
+# pull request ref and remote-tracking branch — so a clean working tree fails
+# because of a secret on somebody else's branch. Verified on 8.30.1: with a
+# secret only on a second branch, `gitleaks git .` exits 1 while
+# `gitleaks git . --log-opts=HEAD` exits 0.
+#
+# CI overrides it with the pull request's own range, so an old finding already
+# on main does not fail an unrelated change.
+GITLEAKS_LOG_OPTS ?= HEAD
 
 .PHONY: _gitleaks-present
 _gitleaks-present:
@@ -281,8 +288,10 @@ secret-scan-history: _gitleaks-present  ## Scan commit history for secrets.
     # The pass that catches a secret added in one commit and deleted in the next:
     # the working tree is clean afterwards, so a tree scan alone says nothing is
     # wrong while the key is still in the history of a public repo.
-	@echo "secret scan (history$(if $(GITLEAKS_LOG_OPTS), $(GITLEAKS_LOG_OPTS),)) ..."
-	$(GITLEAKS) git . $(GITLEAKS_FLAGS) $(if $(GITLEAKS_LOG_OPTS),--log-opts="$(GITLEAKS_LOG_OPTS)",)
+    # Unconditional --log-opts: an empty value would hand gitleaks its --all
+    # default, which is the behaviour this target exists to avoid.
+	@echo "secret scan (history: $(GITLEAKS_LOG_OPTS)) ..."
+	$(GITLEAKS) git . $(GITLEAKS_FLAGS) --log-opts="$(GITLEAKS_LOG_OPTS)"
 
 .PHONY: secret-scan
 secret-scan: secret-scan-tree secret-scan-history  ## Scan changes and history for secrets (needs gitleaks).
