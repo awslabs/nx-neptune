@@ -32,7 +32,7 @@ const api = {
 // `[searchParams]` re-runs forever — the real `useSearchParams` returns a stable
 // reference. That loop is what produced the "update not wrapped in act(...)"
 // warnings, and it made a bare `act()` after mount hang.
-const SEARCH_PARAMS: [URLSearchParams, () => void] = [
+let SEARCH_PARAMS: [URLSearchParams, () => void] = [
   new URLSearchParams('?projection=p-1'),
   () => {},
 ];
@@ -220,6 +220,30 @@ describe("Import vector dimension", () => {
     await waitFor(() =>
       expect(screen.getByLabelText(/Vector Dimension/)).toHaveValue("1536"),
     );
+  });
+
+  it("clears the dimension when the form is reset for a new import", async () => {
+    loadProjection({ vector_dimension: 1536 });
+    const initial = SEARCH_PARAMS;
+    try {
+      const { rerender } = await renderImport();
+      await waitFor(() =>
+        expect(screen.getByLabelText(/Vector Dimension/)).toHaveValue("1536"),
+      );
+
+      // Start a new import: a project, no projection.
+      SEARCH_PARAMS = [new URLSearchParams("?project=proj-1"), () => {}];
+      const { Import } = await import("./Import");
+      rerender(<Import />);
+      await settleRequests();
+
+      const toggle = screen.getByRole("button", { name: /Optional Configuration/ });
+      expect(toggle).toHaveAttribute("aria-expanded", "false");
+      await userEvent.click(toggle);
+      expect(screen.getByLabelText(/Vector Dimension/)).toHaveValue("");
+    } finally {
+      SEARCH_PARAMS = initial;
+    }
   });
 
   it("is empty and editable when the projection has no vector dimension", async () => {

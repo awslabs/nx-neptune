@@ -188,6 +188,8 @@ export function Import() {
     setBucket("");
     setGraphName("");
     setGraphMemoryGb(16);
+    setVectorDimension("");
+    setOptionalOpen(false);
   }
 
   async function loadProjections() {
@@ -477,6 +479,8 @@ export function Import() {
         clearInterval(interval);
         setPolling(false);
         if (s.error) setError(s.error);
+        // Reload so the list shows the new graph_id, which locks Vector Dimension.
+        loadProjections();
       }
     }, 5000);
   }, []);
