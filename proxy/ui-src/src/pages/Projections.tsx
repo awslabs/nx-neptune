@@ -244,10 +244,12 @@ export function Projections() {
                 )}
               </div>
             )}
-            <NavLink
-              to={filterProjectId ? `/import?project=${filterProjectId}&t=${Date.now()}` : "/import"}
-              className="inline-flex items-center gap-1 rounded-md border border-gray-300 bg-white px-3 py-1.5 text-sm font-medium text-gray-700 shadow-sm hover:bg-gray-50"
-            >+ New</NavLink>
+            {filterProjectId && projects.has(filterProjectId) && (
+              <NavLink
+                to={`/import?project=${filterProjectId}&t=${Date.now()}`}
+                className="inline-flex items-center gap-1 rounded-md border border-gray-300 bg-white px-3 py-1.5 text-sm font-medium text-gray-700 shadow-sm hover:bg-gray-50"
+              >+ New</NavLink>
+            )}
             <RefreshButton onClick={load} />
           </div>
         </div>
