@@ -139,7 +139,7 @@ typing-extensions==4.16.0
     # via
     #   mypy
     #   pytest-asyncio
-urllib3==2.8.0
+urllib3==2.8.1
     # via botocore
 virtualenv==21.17.3
     # via pre-commit

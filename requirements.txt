@@ -28,5 +28,5 @@ six==1.17.0
     # via python-dateutil
 sqlglot==30.40.0
     # via nx-neptune (pyproject.toml)
-urllib3==2.8.0
+urllib3==2.8.1
     # via botocore
