@@ -1,0 +1,57 @@
+# Secret-scanning configuration for `make secret-scan` and the Security workflow.
+#
+# The default ruleset is the whole point of using gitleaks, so it is extended
+# rather than replaced: every rule gitleaks ships stays on, and this file only
+# records the exceptions, with the reason each one is an exception.
+#
+# BEFORE ADDING AN ALLOWLIST ENTRY, check whether the string can simply be
+# removed instead. A recorded AWS response id in a test fixture is better
+# replaced with a placeholder than excused here — that is how the one existing
+# finding in this repository was handled. An allowlist is for a class of string
+# that is genuinely not a secret and will keep recurring.
+
+[extend]
+useDefault = true
+
+# THERE IS DELIBERATELY NO PATH ALLOWLIST HERE, and adding one back is a
+# regression. An allowlist in this file applies to `gitleaks git` as well as
+# `gitleaks dir`, so excluding a path stops that path being scanned IN HISTORY
+# too. An earlier revision of this file excluded `.env`, with the reasoning that
+# .gitignore covers it so nothing tracked could match. That reasoning is wrong:
+# .gitignore does not stop `git add -f`, and a committed `proxy/.env` was then
+# invisible to every pass. Reproduced on gitleaks 8.30.1 — with AWS credentials
+# committed only in `proxy/.env`, the filesystem pass, the history pass and the
+# scoped range scan all reported no leaks, and all three caught it as soon as
+# the entry was removed.
+#
+# The problem that allowlist was solving is real: `gitleaks dir` walks the
+# filesystem without reading .gitignore, so it trips over a developer's .venv/
+# and build output. The fix is to not walk the filesystem. `make secret-scan`
+# uses git mode throughout, which sees only tracked and staged content, so
+# untracked junk is never scanned and no path exception is needed.
+#
+# A finding that genuinely has to be suppressed goes in `.gitleaksignore` by
+# FINGERPRINT (`commit:path:rule-id:line`), which names one specific finding
+# instead of blinding the scanner to a whole path. Revoke the credential first:
+# an ignore entry hides the report, not the exposure.
+
+[[allowlists]]
+description = """
+AWS response-metadata trace identifiers in recorded fixtures.
+
+A boto3 response carries `x-amz-apigw-id`, `x-amzn-trace-id` and
+`x-amzn-requestid`. They are high-entropy enough to trip the generic-api-key
+rule and they are NOT credentials: they identify one request for support and
+tracing, grant nothing, and are already visible to anyone who makes a call.
+Tests that mock an AWS client reproduce whole response envelopes, so this would
+otherwise recur on every new fixture.
+
+Scoped to the header NAMES rather than to a path, so a real credential sitting
+in the same file is still reported.
+"""
+regexTarget = "line"
+regexes = [
+  '''(?i)"x-amz-apigw-id"\s*:''',
+  '''(?i)"x-amzn-trace-id"\s*:''',
+  '''(?i)"x-amzn-requestid"\s*:''',
+]

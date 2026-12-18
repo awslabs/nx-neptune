@@ -13,7 +13,23 @@ COPY nx_plugin/ ./nx_neptune_src/nx_plugin/
 COPY pyproject.toml ./nx_neptune_src/
 COPY proxy/ ./proxy/
 COPY --from=ui /src/proxy/ui/ ./proxy/ui/
-RUN pip install --no-cache-dir ./nx_neptune_src ./proxy && useradd --create-home appuser
+# INSTALL THE AUDITED LOCK, THEN THE LOCAL SOURCE ON TOP OF IT.
+#
+# `pip install ./nx_neptune_src ./proxy` on its own re-resolves every dependency
+# from PyPI at build time, so the tree in the image was not the tree
+# proxy/requirements.txt pins and `make audit` checks. They really can differ:
+# the lock resolves networkx 3.6.1.
+#
+# The lock's own `nx-neptune==` pin is dropped, because that package comes from
+# the local source in the next step. Dropping it rather than relying on the two
+# versions matching means a version bump cannot turn into an unsatisfiable
+# constraint. `--no-deps` on the second step keeps pip from re-resolving what
+# the first step just pinned.
+RUN grep -v '^nx-neptune==' proxy/requirements.txt > /tmp/locked-deps.txt \
+    && pip install --no-cache-dir -r /tmp/locked-deps.txt \
+    && pip install --no-cache-dir --no-deps ./nx_neptune_src ./proxy \
+    && rm /tmp/locked-deps.txt \
+    && useradd --create-home appuser
 USER appuser
 RUN mkdir -p /home/appuser/.nx-neptune
 EXPOSE 8080
