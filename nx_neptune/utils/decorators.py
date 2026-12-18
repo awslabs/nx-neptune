@@ -55,10 +55,7 @@ def configure_if_nx_active():
 
             logger.debug(f"configure_if_nx_active: {func.__name__}")
             graph = args[0]
-            # Id of the graph this call created, None if it reused one. An id
-            # rather than a bool, and never read back from the global config: a
-            # concurrent call can overwrite that, and then "something was
-            # created" is not enough to know what to delete.
+            # Id of the graph this call created, None if it reused one.
             created_graph_id: str | None = None
 
             neptune_config = get_config()
@@ -119,13 +116,8 @@ def configure_if_nx_active():
                 _teardown_after_failure(created_graph_id, loop)
                 raise
 
-            # OUTSIDE the failure handler, deliberately. The success teardown
-            # can raise, and its export is both the step most likely to fail and
-            # the one that preserves the data. Routed into the failure teardown,
-            # that exception would destroy the graph whose data was never
-            # written anywhere else. A graph left running can still be deleted;
-            # an export that never happened cannot be redone, so this leans
-            # towards leaking a billed graph and saying so.
+            # Outside the failure handler so a failing export does not destroy
+            # the graph it was meant to preserve.
             if neptune_config.graph_id is not None:
                 try:
                     _run_coroutine(
@@ -137,10 +129,9 @@ def configure_if_nx_active():
                 except BaseException:
                     if created_graph_id is not None:
                         logger.error(
-                            "Teardown failed after creating graph %s; it was left "
-                            "running and is billed, and its data was not exported. "
-                            "Delete it by hand once the data is recovered or is "
-                            "not wanted.",
+                            "Teardown failed after creating graph %s; it is "
+                            "still running and was not exported. Delete it by "
+                            "hand.",
                             created_graph_id,
                         )
                     raise
@@ -159,15 +150,9 @@ def _run_coroutine(coro, loop):
         try:
             result = pool.submit(asyncio.run, coro).result()
         except BaseException:
-            # Do NOT join the worker here. `shutdown()` waits by default, so
-            # shutting down in a `finally` made a Ctrl-C during a long poll (an
-            # instance becoming available, an import, an export) appear to do
-            # nothing: the interrupt was raised from `.result()`, then the join
-            # blocked for minutes until the coroutine finished anyway.
-            #
-            # The thread is left running, which is the lesser problem: it is
-            # doing the work the user already started, and the interrupt handler
-            # logs the created graph id so nothing is lost track of.
+            # Do not join the worker: shutdown() waits by default, which made a
+            # Ctrl-C during a long poll block for minutes. The thread is left
+            # running and the interrupt handler logs the created graph id.
             pool.shutdown(wait=False, cancel_futures=True)
             raise
         pool.shutdown(wait=True)
