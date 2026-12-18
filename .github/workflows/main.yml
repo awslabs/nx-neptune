@@ -49,10 +49,16 @@ jobs:
           python-version: ${{ matrix.python-version }}
       - name: Install pip-tools
         run: pip install pip-tools
+      # proxy/requirements.txt is in the list because `make audit` audits it.
+      # A lock that drifts from proxy/pyproject.toml would be audited while the
+      # proxy installs something else, which is the same shape of gap as not
+      # auditing it at all. The matrix pins 3.11, the project's minimum: the
+      # resolution is Python-dependent (networkx 3.7 requires 3.12+), so the
+      # committed locks have to be generated on one agreed version.
       - name: Check lock files are in sync
         run: |
           make lock-check
-          git diff --exit-code requirements.txt requirements-dev.txt || \
+          git diff --exit-code requirements.txt requirements-dev.txt proxy/requirements.txt || \
             (echo "Lock files are out of sync with pyproject.toml. Run 'make lock' and commit." && exit 1)
 
   license-check:

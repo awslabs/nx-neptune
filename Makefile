@@ -37,15 +37,21 @@ install-dev: install          ## Install the project in dev mode.
 	$(ENV_PREFIX)pip install -e .[test,developer]
 
 
+# proxy/requirements.txt is locked alongside the root files so `make audit` has
+# something to audit. The proxy is a network-facing server and its pins resolve
+# their own transitive tree (starlette, h11, httptools and so on), none of which
+# appears in the root lock.
 .PHONY: lock
 lock:             ## Regenerate lock files from pyproject.toml (fetches latest versions).
 	$(ENV_PREFIX)pip-compile pyproject.toml -o requirements.txt --strip-extras --upgrade
 	$(ENV_PREFIX)pip-compile pyproject.toml --extra test --extra developer -o requirements-dev.txt --strip-extras --upgrade
+	$(ENV_PREFIX)pip-compile proxy/pyproject.toml -o proxy/requirements.txt --strip-extras --upgrade
 
 .PHONY: lock-check
 lock-check:       ## Verify lock files are in sync with pyproject.toml (used by CI).
 	$(ENV_PREFIX)pip-compile pyproject.toml -o requirements.txt --strip-extras
 	$(ENV_PREFIX)pip-compile pyproject.toml --extra test --extra developer -o requirements-dev.txt --strip-extras
+	$(ENV_PREFIX)pip-compile proxy/pyproject.toml -o proxy/requirements.txt --strip-extras
 
 .PHONY: lock-and-test
 lock-and-test:    ## Regenerate lock files, install deps, and run tests.
@@ -205,43 +211,85 @@ audit:            ## Scan the pinned dependencies for known vulnerabilities.
     # requirements file: measured at 5.3s against 0.4s with the flag, on an
     # unchanged lock file. Valid here only because pip-compile has pinned every
     # line; it would be wrong on a loose requirements file.
+    #
+    # EVERY LOCK FILE IS AUDITED, including proxy/requirements.txt. The proxy
+    # pins its own fastapi/uvicorn and resolves its own transitive tree, so
+    # auditing only the root files left the network-facing component
+    # unchecked — it shipped a starlette with 14 published advisories while
+    # this gate reported green.
+    #
+    # `--ignore-vuln` entries come from .pip-audit-ignore, which requires an
+    # owner, a reason and an expiry per entry and fails the build once an entry
+    # expires. Without a hatch, an advisory with no fixed release turns every
+    # pull request red until somebody edits this file by hand.
 	@echo "dependency audit ..."
 	$(ENV_PREFIX)pip install "pip-audit>=2.7,<3"
-	$(ENV_PREFIX)pip-audit --no-deps --disable-pip --progress-spinner off -r requirements.txt
-	$(ENV_PREFIX)pip-audit --no-deps --disable-pip --progress-spinner off -r requirements-dev.txt
+	@$(ENV_PREFIX)python scripts/pip_audit_ignore.py > .pip-audit-args
+	$(ENV_PREFIX)pip-audit --no-deps --disable-pip --progress-spinner off $$(cat .pip-audit-args) -r requirements.txt
+	$(ENV_PREFIX)pip-audit --no-deps --disable-pip --progress-spinner off $$(cat .pip-audit-args) -r requirements-dev.txt
+	$(ENV_PREFIX)pip-audit --no-deps --disable-pip --progress-spinner off $$(cat .pip-audit-args) -r proxy/requirements.txt
+	@rm -f .pip-audit-args
 
-.PHONY: secret-scan
-secret-scan:      ## Scan tracked files and history for secrets (needs gitleaks).
-    # Install with `brew install gitleaks`, or from the releases page. CI pins a
-    # version and verifies its checksum; a developer's own install is fine for
-    # the same scan.
-    #
-    # THE PATH ALLOWLIST IN .gitleaks.toml is what keeps the filesystem pass off
-    # .venv/, build output and local .env files: `gitleaks dir` does not read
-    # .gitignore, so without it this target fails on a developer's machine for
-    # files that were never committed and that CI never sees.
-    #
-    # Not `git ls-files | xargs gitleaks dir`, which looks equivalent and is a
-    # trap: `gitleaks dir` with no path argument scans the current directory,
-    # so an empty xargs batch silently scans everything the allowlist exists to
-    # skip. Verified.
-    #
-    # The history pass is the one that catches a secret added and then deleted:
-    # the working tree is clean afterwards, so the filesystem pass alone says
-    # nothing is wrong while the key is still in the history of a public repo.
-    #
-    # `--redact` so a finding is never printed in full: these logs end up in
-    # pull requests and terminals, and repeating a secret is a second
-    # disclosure. Drop it when you need to see the value in order to fix it.
-	@command -v gitleaks >/dev/null 2>&1 || { \
+# EVERY PASS USES GIT MODE, never `gitleaks dir`. A filesystem walk does not
+# read .gitignore, so it trips over a developer's .venv/ and build output, and
+# the path allowlist that used to silence that also blinded the HISTORY scan to
+# anything under those paths — a committed `proxy/.env` went unreported by all
+# three passes. Git mode sees only tracked and staged content, so there is
+# nothing to exclude. See the note at the top of .gitleaks.toml.
+#
+# `--redact` so a finding is never printed in full: these logs end up in pull
+# requests and terminals, and repeating a secret is a second disclosure. Drop it
+# when you need to see the value in order to fix it.
+GITLEAKS := gitleaks
+GITLEAKS_FLAGS := --no-banner --redact
+
+# Scope of the history pass. Empty means every commit reachable from HEAD.
+# CI sets it to the pull request's own range so an old finding already on main
+# does not fail an unrelated change. Never `--all`: that reaches every fetched
+# branch, so one contributor's unmerged secret fails everybody's build.
+GITLEAKS_LOG_OPTS ?=
+
+.PHONY: _gitleaks-present
+_gitleaks-present:
+	@command -v $(GITLEAKS) >/dev/null 2>&1 || { \
 		echo "gitleaks not found. Install it with 'brew install gitleaks' or from"; \
 		echo "https://github.com/gitleaks/gitleaks/releases, then re-run."; \
 		exit 1; \
 	}
-	@echo "secret scan (working tree) ..."
-	gitleaks dir . --no-banner --redact
-	@echo "secret scan (history) ..."
-	gitleaks git . --no-banner --redact
+
+.PHONY: secret-scan-tree
+secret-scan-tree: _gitleaks-present  ## Scan staged and unstaged changes for secrets.
+    # What a developer wants before committing. Staged and unstaged are separate
+    # scans because gitleaks treats them as different modes: `--staged` reads the
+    # index, `--pre-commit` reads the unstaged diff. Neither walks untracked
+    # files, which is the point.
+    #
+    # Coverage this does and does not give, measured on 8.30.1: a secret is
+    # caught as soon as it is `git add`ed (--staged), and once committed by the
+    # history pass. A file that is never tracked is not scanned at all — it is
+    # also never in the repository, so it is out of scope here rather than
+    # missed. The case that used to slip through, a committed `.env`, is caught
+    # by both the staged and the history pass now that the path allowlist is
+    # gone.
+	@echo "secret scan (staged) ..."
+	$(GITLEAKS) git . $(GITLEAKS_FLAGS) --staged
+	@echo "secret scan (unstaged) ..."
+	$(GITLEAKS) git . $(GITLEAKS_FLAGS) --pre-commit
+
+.PHONY: secret-scan-history
+secret-scan-history: _gitleaks-present  ## Scan commit history for secrets.
+    # The pass that catches a secret added in one commit and deleted in the next:
+    # the working tree is clean afterwards, so a tree scan alone says nothing is
+    # wrong while the key is still in the history of a public repo.
+	@echo "secret scan (history$(if $(GITLEAKS_LOG_OPTS), $(GITLEAKS_LOG_OPTS),)) ..."
+	$(GITLEAKS) git . $(GITLEAKS_FLAGS) $(if $(GITLEAKS_LOG_OPTS),--log-opts="$(GITLEAKS_LOG_OPTS)",)
+
+.PHONY: secret-scan
+secret-scan: secret-scan-tree secret-scan-history  ## Scan changes and history for secrets (needs gitleaks).
+    # Install gitleaks with `brew install gitleaks`, or from the releases page.
+    # CI pins a version and verifies its checksum; a developer's own install is
+    # fine for the same scan.
+	@echo "secret scan complete."
 
 .PHONY: clear-notebook-output
 clear-notebook-output:             ## Clear notebook output cells

@@ -13,31 +13,27 @@
 [extend]
 useDefault = true
 
-[[allowlists]]
-description = """
-Paths that are not part of the repository.
-
-`gitleaks dir` walks the filesystem and does NOT read .gitignore, so without
-this it scans a developer's .venv/, build output and any local .env — and
-fails on things that were never committed. CI, with a clean checkout, sees
-none of them, so `make secret-scan` would pass in CI and fail on a developer's
-machine for the same commit.
-
-Scoped to paths that .gitignore already excludes. Nothing here is tracked, so
-no committed file is exempted by it; the history scan covers committed content
-either way.
-"""
-paths = [
-  '''(^|/)\.venv/''',
-  '''(^|/)venv/''',
-  '''(^|/)node_modules/''',
-  '''(^|/)build/''',
-  '''(^|/)dist/''',
-  '''(^|/)\.mypy_cache/''',
-  '''(^|/)\.pytest_cache/''',
-  '''(^|/)__pycache__/''',
-  '''(^|/)\.env(\..*)?$''',
-]
+# THERE IS DELIBERATELY NO PATH ALLOWLIST HERE, and adding one back is a
+# regression. An allowlist in this file applies to `gitleaks git` as well as
+# `gitleaks dir`, so excluding a path stops that path being scanned IN HISTORY
+# too. An earlier revision of this file excluded `.env`, with the reasoning that
+# .gitignore covers it so nothing tracked could match. That reasoning is wrong:
+# .gitignore does not stop `git add -f`, and a committed `proxy/.env` was then
+# invisible to every pass. Reproduced on gitleaks 8.30.1 — with AWS credentials
+# committed only in `proxy/.env`, the filesystem pass, the history pass and the
+# scoped range scan all reported no leaks, and all three caught it as soon as
+# the entry was removed.
+#
+# The problem that allowlist was solving is real: `gitleaks dir` walks the
+# filesystem without reading .gitignore, so it trips over a developer's .venv/
+# and build output. The fix is to not walk the filesystem. `make secret-scan`
+# uses git mode throughout, which sees only tracked and staged content, so
+# untracked junk is never scanned and no path exception is needed.
+#
+# A finding that genuinely has to be suppressed goes in `.gitleaksignore` by
+# FINGERPRINT (`commit:path:rule-id:line`), which names one specific finding
+# instead of blinding the scanner to a whole path. Revoke the credential first:
+# an ignore entry hides the report, not the exposure.
 
 [[allowlists]]
 description = """

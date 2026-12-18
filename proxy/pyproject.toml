@@ -22,8 +22,12 @@ classifiers = [
 ]
 
 dependencies = [
-    "fastapi==0.115.12",
-    "uvicorn[standard]==0.34.2",
+    # Bumped from fastapi 0.115.12 / uvicorn 0.34.2 because that pin resolved
+    # starlette to 0.46.2, which carries 14 published advisories. This is the
+    # network-facing component, so it is the last place to ship a known-
+    # vulnerable transitive dependency. See requirements.txt for the resolution.
+    "fastapi==0.168.3",
+    "uvicorn[standard]==0.58.0",
     "nx-neptune",
 ]
 

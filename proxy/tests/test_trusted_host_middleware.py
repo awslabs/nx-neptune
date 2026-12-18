@@ -90,26 +90,40 @@ class TestIpv6ExclusionScope:
 class TestHostHeaderEdgeCases:
     """Edge cases for the Host header check.
 
-    These lock in the current behavior. Note that Starlette's
-    TrustedHostMiddleware compares the incoming Host against allowed_hosts
-    case-sensitively (it does not lowercase the header), so a Host that
-    differs only in case is rejected. Matching is exact, not substring, so
-    hostnames that merely share a prefix or suffix with a trusted host are
-    also rejected.
+    These lock in the current behavior. Starlette's TrustedHostMiddleware
+    compares the incoming Host against allowed_hosts case-INSENSITIVELY, so a
+    Host that differs only in case still matches. Matching is exact, not
+    substring, so hostnames that merely share a prefix or suffix with a trusted
+    host are rejected.
+
+    This changed in starlette 1.x. Up to 0.46 the comparison was
+    case-sensitive and `LOCALHOST` was rejected against an allowlisted
+    `localhost`; the two tests below asserted that. Case-insensitive is the
+    correct reading — host names are case-insensitive — so the bump fixed an
+    over-strict check rather than loosening a deliberate one. It is not a
+    widening of what the allowlist admits: only the case of an already
+    allowlisted name changes, never which name.
     """
 
     @pytest.mark.asyncio
-    async def test_uppercase_host_rejected(self, client):
-        """Host matching is case-sensitive: an upper/mixed-case variant of a
-        trusted host does not match the (lowercase) allowlist and is
-        rejected."""
+    async def test_uppercase_host_accepted(self, client):
+        """An upper-case variant of a trusted host matches the (lowercase)
+        allowlist, because host names are case-insensitive."""
         resp = await client.get("/health", headers={"Host": "LOCALHOST:8080"})
-        assert resp.status_code == 400
+        assert resp.status_code == 200
 
     @pytest.mark.asyncio
-    async def test_mixed_case_host_rejected(self, client):
+    async def test_mixed_case_host_accepted(self, client):
         resp = await client.get("/health", headers={"Host": "LoCalHost"})
-        assert resp.status_code == 400
+        assert resp.status_code == 200
+
+    @pytest.mark.asyncio
+    async def test_case_insensitivity_does_not_admit_an_untrusted_host(self, client):
+        """The case rule relaxes only the spelling of a trusted name. A host
+        that is not on the allowlist is still rejected in any case."""
+        for host in ("evil.test", "EVIL.TEST", "EvIl.TeSt"):
+            resp = await client.get("/health", headers={"Host": host})
+            assert resp.status_code == 400, host
 
     @pytest.mark.asyncio
     async def test_empty_host_rejected(self, client):

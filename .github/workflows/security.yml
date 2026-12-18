@@ -100,6 +100,18 @@ jobs:
       #
       # `--redact` is not optional: a CI log on a public repository is itself
       # public, and printing a found secret would be a second disclosure.
+      #
+      # Runs the same Makefile target a developer runs, so there is one
+      # definition of what the history scan means. The range goes in via
+      # GITLEAKS_LOG_OPTS rather than a second hand-written gitleaks
+      # invocation, which is how the scoping used to get lost: an unscoped
+      # `make secret-scan` ran straight afterwards and rescanned everything.
+      #
+      # Outside a pull request the range is HEAD, not `--all`. With
+      # fetch-depth: 0 every branch of the repository is present, so `--all`
+      # (gitleaks' behaviour with no range) means one contributor's unmerged
+      # secret fails every other build. Verified on 8.30.1: a clean branch
+      # fails the unscoped scan when an unrelated branch carries a secret.
       - name: Scan history for committed secrets
         env:
           BASE: ${{ github.event.pull_request.base.sha }}
@@ -108,15 +120,12 @@ jobs:
           set -euo pipefail
           if [ -n "${BASE:-}" ] && [ -n "${HEAD:-}" ]; then
             echo "scanning $BASE..$HEAD"
-            gitleaks git --no-banner --redact --log-opts="$BASE..$HEAD" .
+            make secret-scan-history GITLEAKS_LOG_OPTS="$BASE..$HEAD"
           else
-            echo "scanning full history"
-            gitleaks git --no-banner --redact .
+            echo "scanning all history reachable from HEAD"
+            make secret-scan-history GITLEAKS_LOG_OPTS="HEAD"
           fi
 
-      # The working tree as well, so a secret staged in this change is caught
-      # even if the history scan's range misses it. Runs the same Makefile
-      # target a developer runs, so there is one definition of what the
-      # filesystem scan means.
-      - name: Scan the working tree for secrets
-        run: make secret-scan
+      # The staged/unstaged pass is deliberately NOT run here. In CI the tree is
+      # HEAD with nothing staged, so it scans an empty diff; HEAD's content is
+      # covered by the range scan above and by main's earlier scans.

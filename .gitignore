@@ -199,3 +199,6 @@ proxy/ui-src/ui-tests-live/.env*
 !proxy/ui-src/ui-tests-live/.env.example
 proxy/ui/
 proxy/docker-compose.override.yml
+
+# Transient arg file written by `make audit` from .pip-audit-ignore.
+.pip-audit-args
