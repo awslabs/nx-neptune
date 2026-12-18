@@ -29,7 +29,7 @@ from .clients import IamClientWrapper
 from .clients.client_factory import ClientFactory
 from .clients.iam_client import split_s3_arn_to_bucket_and_path
 from .clients.na_client import NeptuneAnalyticsClient
-from .na_graph import NeptuneGraph
+from .na_graph import NeptuneGraph, get_config
 
 __all__ = [
     "validate_permissions",
@@ -189,18 +189,31 @@ async def create_na_instance_with_s3_import(
         ValueError: If the role lacks required permissions
     """
 
-    iam_client_wrapper = _create_iam_wrapper(sts_client, iam_client)
+    # Two different principals are involved, and conflating them breaks one of
+    # the two checks below:
+    #
+    #   caller identity - makes the CreateGraphUsingImportTask call, so it is
+    #     the principal that needs neptune-graph:CreateGraph.
+    #   import role     - assumed by Neptune Analytics to read S3, so it is the
+    #     principal that needs the S3 and KMS grants, and the ARN that goes in
+    #     the request.
+    #
+    # A minimal import role has no Neptune permissions at all (see the
+    # prerequisites docs), so simulating CreateGraph against it fails for a role
+    # that is configured exactly as documented.
+    caller_wrapper = _create_iam_wrapper(sts_client, iam_client)
+    import_wrapper = _create_import_role_wrapper(caller_wrapper)
 
     na_client = na_client or ClientFactory().neptune()
     # Retrieve key_arn for the bucket and permission check if present
     key_arn = _get_bucket_encryption_key_arn(s3_arn)
-    # Permission checks
-    iam_client_wrapper.has_create_na_permissions()
-    iam_client_wrapper.has_import_from_s3_permissions(s3_arn, key_arn)
+    # Permission checks, each against the principal that performs the action
+    caller_wrapper.has_create_na_permissions()
+    import_wrapper.has_import_from_s3_permissions(s3_arn, key_arn)
 
     graph_name = _create_random_graph_name(graph_name_prefix)
     kwargs = _get_create_instance_with_import_config(
-        graph_name, s3_arn, iam_client_wrapper.role_arn, config
+        graph_name, s3_arn, import_wrapper.role_arn, config
     )
     response = na_client.create_graph_using_import_task(**kwargs)
     graph_id = response.get("graphId")
@@ -2202,6 +2215,29 @@ def _create_iam_wrapper(
         IamClientWrapper: Wrapper with the caller's role ARN
     """
     return IamClientWrapper.default(sts_client=sts_client, iam_client=iam_client)
+
+
+def _create_import_role_wrapper(caller_wrapper: IamClientWrapper) -> IamClientWrapper:
+    """
+    Return the wrapper for the role Neptune Analytics assumes to reach S3.
+
+    The role is the configured ``s3_iam_role`` — set directly on
+    ``nx.config.backends.neptune`` or through ``NETWORKX_S3_IAM_ROLE_ARN`` — and
+    falls back to the caller identity when nothing is configured. This is the
+    same resolution ``NeptuneGraph.from_config()`` and ``SessionManager`` apply,
+    so every path reaches S3 as the same principal.
+
+    Args:
+        caller_wrapper (IamClientWrapper): Wrapper for the caller identity, used
+            for its IAM client and as the fallback role.
+
+    Returns:
+        IamClientWrapper: Wrapper carrying the import role ARN
+    """
+    configured_role = get_config().s3_iam_role
+    if not configured_role:
+        return caller_wrapper
+    return IamClientWrapper(configured_role, caller_wrapper.client)
 
 
 def execute_athena_query(
