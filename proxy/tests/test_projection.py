@@ -8,7 +8,7 @@ from botocore.exceptions import ClientError
 from httpx import ASGITransport, AsyncClient
 
 from nx_neptune_proxy.app import app
-from nx_neptune_proxy.routers.projection import _is_not_found
+from nx_neptune_proxy.routers.projection import _delete_graph, _is_not_found
 from nx_neptune_proxy.auth import get_token
 from nx_neptune_proxy.services.db import connection
 from nx_neptune_proxy.services.project_store import store as project_store
@@ -366,6 +366,59 @@ async def test_delete_graph_unmanaged_is_rejected(mock_cf, _settings, client):
 
     assert resp.status_code == 403
     mock_neptune.delete_graph.assert_not_called()
+
+
+@pytest.mark.asyncio
+@patch("nx_neptune_proxy.routers.projection.ClientFactory")
+async def test_delete_graph_archive_clears_stale_error(mock_cf, client):
+    pid = (await client.post("/api/v0/projection", json=SAMPLE_BODY())).json()["id"]
+    store.update(pid, status="failed", graph_id="g-gone", error="old failure")
+    mock_neptune = MagicMock()
+    mock_neptune.get_graph.side_effect = _client_error("ResourceNotFoundException")
+    mock_cf.return_value.neptune.return_value = mock_neptune
+
+    await client.post(f"/api/v0/projection/{pid}/delete-graph")
+
+    p = store.get(pid)
+    assert p.status == "archived"
+    assert p.error is None
+
+
+@pytest.mark.asyncio
+@patch("nx_neptune_proxy.routers.projection.ClientFactory")
+async def test_delete_graph_poll_keeps_waiting_on_other_errors(mock_cf, client):
+    pid = (await client.post("/api/v0/projection", json=SAMPLE_BODY())).json()["id"]
+    store.update(pid, status="deleting", graph_id="g-1")
+    mock_neptune = MagicMock()
+    # Throttled once, then the graph is really gone.
+    mock_neptune.get_graph.side_effect = [
+        _client_error("ThrottlingException"),
+        _client_error("ResourceNotFoundException"),
+    ]
+    mock_cf.return_value.neptune.return_value = mock_neptune
+
+    with patch("nx_neptune_proxy.routers.projection.asyncio.sleep"):
+        await _delete_graph(pid, "g-1")
+
+    assert mock_neptune.get_graph.call_count == 2
+    assert store.get(pid).status == "archived"
+
+
+@pytest.mark.asyncio
+@patch("nx_neptune_proxy.routers.projection.ClientFactory")
+async def test_delete_graph_poll_does_not_archive_while_graph_exists(mock_cf, client):
+    pid = (await client.post("/api/v0/projection", json=SAMPLE_BODY())).json()["id"]
+    store.update(pid, status="deleting", graph_id="g-1")
+    mock_neptune = MagicMock()
+    mock_neptune.get_graph.side_effect = _client_error("ThrottlingException")
+    mock_cf.return_value.neptune.return_value = mock_neptune
+
+    with patch("nx_neptune_proxy.routers.projection.asyncio.sleep"):
+        await _delete_graph(pid, "g-1")
+
+    p = store.get(pid)
+    assert p.status == "failed"
+    assert p.error == "Timeout waiting for graph deletion"
 
 
 # --- _is_not_found ---

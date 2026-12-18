@@ -277,6 +277,7 @@ def _mark_archived(projection_id: str) -> None:
         step=None,
         step_label=None,
         progress=0,
+        error=None,
     )
 
 
@@ -296,8 +297,9 @@ async def _delete_graph(projection_id: str, graph_id: str) -> None:
         await asyncio.sleep(10)
         try:
             client.get_graph(graphIdentifier=graph_id)
-        except ClientError:
-            break
+        except ClientError as e:
+            if _is_not_found(e):
+                break
     else:
         projection_service.update(
             projection_id,
