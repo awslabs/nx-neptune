@@ -119,7 +119,7 @@ python-dateutil==2.9.0.post0
     # via
     #   botocore
     #   pandas
-python-discovery==1.9.11
+python-discovery==1.9.14
     # via virtualenv
 python-dotenv==1.2.4
     # via dotenv
