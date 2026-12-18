@@ -199,11 +199,22 @@ async def _execute_failure_teardown(
       ``graph_id`` is never deleted because an algorithm raised, and neither is
       a concurrent call's graph.
 
-    ``neptune_config`` is read for ``destroy_instance`` only, which is a setting
+    ``stop_instance`` is the exception to that narrowing: stopping is reversible
+    and halts the bill, so it runs for a created graph even on failure, where
+    destroying does not unless asked for. ``reset_graph`` never runs here, since
+    it discards data.
+
+    ``neptune_config`` is read for the chosen action only, which is a setting
     rather than an identity, so the global is the right source for it.
     """
     if created_graph_id is None:
         return
+
+    if neptune_config.stop_instance:
+        logger.debug(f"Stop instance created by this call: {created_graph_id}")
+        await stop_na_instance(created_graph_id)
+        return
+
     if not neptune_config.destroy_instance:
         # Named, not silently dropped: this call created the graph and the call
         # failed, so nothing else is going to mention it again.

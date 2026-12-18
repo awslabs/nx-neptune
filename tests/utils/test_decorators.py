@@ -596,6 +596,7 @@ class TestExecuteTeardownRoutinesOnGraph:
         mock_config.export_s3_bucket = "test-bucket"
         mock_config.save_snapshot = False
         mock_config.reset_graph = False
+        mock_config.stop_instance = False
         mock_config.destroy_instance = False
         mock_config.stop_instance = False
 
@@ -628,6 +629,7 @@ class TestExecuteTeardownRoutinesOnGraph:
         mock_config.export_s3_bucket = None
         mock_config.save_snapshot = True
         mock_config.reset_graph = False
+        mock_config.stop_instance = False
         mock_config.destroy_instance = False
         mock_config.stop_instance = False
 
@@ -845,6 +847,7 @@ class TestExecuteTeardownRoutinesOnGraph:
         mock_config.export_s3_bucket = None
         mock_config.save_snapshot = False
         mock_config.reset_graph = False
+        mock_config.stop_instance = False
         mock_config.destroy_instance = True
         mock_config.stop_instance = False
 
@@ -906,6 +909,7 @@ class TestExecuteTeardownRoutinesOnGraph:
         mock_config.export_s3_bucket = None
         mock_config.save_snapshot = False
         mock_config.reset_graph = False
+        mock_config.stop_instance = False
         mock_config.destroy_instance = False
         mock_config.stop_instance = False
 
@@ -933,7 +937,12 @@ class TestTeardownAfterAFailedAlgorithmCall:
         monkeypatch.delenv("NX_ALGORITHM_TEST", raising=False)
 
     @staticmethod
-    def _config(destroy_instance=True, create_new_instance=True, graph_id=None):
+    def _config(
+        destroy_instance=True,
+        create_new_instance=True,
+        graph_id=None,
+        stop_instance=False,
+    ):
         config = MagicMock(spec=NeptuneConfig)
         config.graph_id = graph_id
         config.create_new_instance = create_new_instance
@@ -942,6 +951,7 @@ class TestTeardownAfterAFailedAlgorithmCall:
         config.import_s3_bucket = None
         config.save_snapshot = False
         config.reset_graph = False
+        config.stop_instance = stop_instance
         config.validate_config.return_value = None
         return config
 
@@ -990,6 +1000,69 @@ class TestTeardownAfterAFailedAlgorithmCall:
     def _failing(graph):
         raise ValueError("algorithm boom")
 
+    def test_stop_instance_stops_a_created_graph_when_the_algorithm_raises(self):
+        """`stop_instance` is the one action that still runs on failure.
+
+        Stopping is reversible and halts the bill, so it is safe on the failure
+        path in a way destroying is not. The documented contract is that a
+        failed call still stops, and the graph id survives for a later restart.
+        """
+        config = self._config(destroy_instance=False, stop_instance=True)
+        with (
+            self._patched(config) as (delete, _, set_graph_id),
+            patch("nx_neptune.utils.decorators.stop_na_instance") as stop,
+        ):
+
+            async def _noop(*a, **k):
+                return None
+
+            stop.side_effect = _noop
+            with pytest.raises(ValueError, match="algorithm boom"):
+                configure_if_nx_active()(self._failing)(nx.Graph())
+
+        stop.assert_called_once_with("g-created")
+        # Stopping is not destroying: the graph and its id both survive.
+        delete.assert_not_called()
+        set_graph_id.assert_not_called()
+
+    def test_stop_instance_does_not_stop_a_graph_this_call_did_not_create(self):
+        """Same narrowing as the destroy path: a caller-supplied graph is not
+        touched because an algorithm raised."""
+        config = self._config(
+            destroy_instance=False,
+            stop_instance=True,
+            create_new_instance=False,
+            graph_id="g-theirs",
+        )
+        with (
+            self._patched(config) as (delete, _, _set),
+            patch("nx_neptune.utils.decorators.stop_na_instance") as stop,
+        ):
+            with pytest.raises(ValueError, match="algorithm boom"):
+                configure_if_nx_active()(self._failing)(nx.Graph())
+
+        stop.assert_not_called()
+        delete.assert_not_called()
+
+    def test_stop_instance_takes_precedence_over_destroy_on_the_failure_path(self):
+        """Config validation rejects both being set, but the guard is pinned
+        here too: if one ever slips through, the reversible action wins."""
+        config = self._config(destroy_instance=True, stop_instance=True)
+        with (
+            self._patched(config) as (delete, _, _set),
+            patch("nx_neptune.utils.decorators.stop_na_instance") as stop,
+        ):
+
+            async def _noop(*a, **k):
+                return None
+
+            stop.side_effect = _noop
+            with pytest.raises(ValueError, match="algorithm boom"):
+                configure_if_nx_active()(self._failing)(nx.Graph())
+
+        stop.assert_called_once_with("g-created")
+        delete.assert_not_called()
+
     def test_a_created_instance_is_destroyed_when_the_algorithm_raises(self):
         """The cost leak this fixes: the instance used to be left running."""
         with self._patched(self._config()) as (delete, _, set_graph_id):
@@ -1002,8 +1075,8 @@ class TestTeardownAfterAFailedAlgorithmCall:
     def test_destroy_instance_false_keeps_a_created_instance(self):
         """`destroy_instance=False` is an explicit "keep it" and must be honoured.
 
-        Pins the guard: narrowed to `if not created_here`, a failed call would
-        delete an instance the user configured to keep.
+        Pins the guard: without it, a failed call would delete an instance the
+        user configured to keep.
         """
         with self._patched(self._config(destroy_instance=False)) as (
             delete,
@@ -1210,6 +1283,7 @@ class TestTeardownAfterASetupOrSyncFailure:
         config.skip_graph_reset = True
         config.save_snapshot = save_snapshot
         config.reset_graph = False
+        config.stop_instance = False
         config.validate_config.return_value = None
         return config
 
@@ -1494,6 +1568,7 @@ class TestTeardownInARunningEventLoop:
         config.import_s3_bucket = None
         config.save_snapshot = False
         config.reset_graph = False
+        config.stop_instance = False
         config.validate_config.return_value = None
         return config
 
