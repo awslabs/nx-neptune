@@ -127,6 +127,7 @@ aws cloudformation deploy \
 | GraphId | Neptune Analytics graph ID |
 | NotebookURL | SageMaker notebook URL |
 | StagingBucketName | S3 bucket for import/export, datasets, Athena results, and general use |
+| ImportRoleArn | Role Neptune Analytics assumes for S3 import and export. Its trust carries no `aws:SourceAccount` or `aws:SourceArn` condition (see #763) |
 
 ```bash
 aws cloudformation describe-stacks --stack-name nx-neptune-demo --query 'Stacks[0].Outputs'
@@ -165,3 +166,86 @@ aws cloudformation wait stack-delete-complete --stack-name nx-neptune-demo
 - The Neptune Analytics graph takes ~5–10 minutes to create
 - Environment variables are set via `jupyter_notebook_config.py` and require a notebook stop/start to update
 - On every notebook stop/start, `OnStart` re-installs `nx_neptune` (from the `.whl` if provided, otherwise PyPI)
+
+### Neptune Analytics import role trust policy
+
+Neptune Analytics assumes an IAM role to read S3 for imports and write it for exports. This
+template provides a dedicated role for that, `ImportRole`, exported as the `ImportRoleArn`
+output and set in the notebook as `NETWORKX_S3_IAM_ROLE_ARN`.
+
+Its `neptune-graph.amazonaws.com` trust carries no `aws:SourceAccount` or `aws:SourceArn`
+condition. In testing, an import succeeded only with an unconditioned trust, and every
+conditioned form failed with an error naming S3 rather than the trust policy. The measurement,
+what it does and does not establish, and the open items are in #763.
+
+What stands in for the missing source condition is keeping the role narrow. Its only permissions
+are `s3:GetObject`, `s3:ListBucket`, `s3:PutObject` and `s3:DeleteObject` on this stack's staging
+bucket, plus `kms:Decrypt`/`GenerateDataKey`/`DescribeKey` on that bucket's key. No Neptune
+actions, no Glue, no logs, no SageMaker. `tests/cloudformation/test_import_role_policy.py` pins
+that set against what the preflights check.
+
+**Treat `StagingBucket` as dedicated to this stack** and do not stage unrelated data in it. The
+role's reach is that one bucket, and that is the property doing the work here.
+
+`s3:DeleteObject` is there because the export preflight (`has_export_to_s3_permissions`)
+simulates it, and export is how the demo notebook gets data into the bucket in the first place.
+
+**`ImportRole` covers the NetworkX backend only.** It takes effect where the library reads
+`NETWORKX_S3_IAM_ROLE_ARN` — that is, `nx.config.backends.neptune.s3_iam_role` via
+`na_graph.get_config()`. These paths resolve their role from the STS caller identity instead,
+so on this stack they pass `NotebookRole`, whose `neptune-graph` trust keeps the conditioned
+statement and fails the same way:
+
+| Entry point | Status |
+| --- | --- |
+| `SessionManager` (import, export, preflight) | addressed by #685, still open |
+| `create_na_instance_with_s3_import` — used by `notebooks/session_manager_comprehensive_demo.ipynb` | addressed by #685, still open |
+| The proxy UI | runs as its own role; out of scope here |
+
+Until #685 merges, imports driven through those first two paths on this stack are not expected
+to work, and that includes the bundled `session_manager_comprehensive_demo` notebook. Nothing in
+this PR changes them.
+
+`NotebookRole` is deliberately **not** changed. It keeps its conditioned `neptune-graph`
+statement, which means it still cannot be used for import — but it also holds Neptune
+administration, Glue table writes and broader S3 access, and an unconditioned service trust on
+a role that powerful is a much larger grant than the same trust on `ImportRole`.
+
+The staging key's policy names `NotebookRole` but not `ImportRole` (naming it would create a
+CloudFormation dependency cycle). `ImportRole` gets key access through the `AllowRootAccount`
+delegation to IAM.
+
+See also the import-role requirements in the Getting Started prerequisites, which document the
+same unconditioned-trust requirement for roles you build yourself.
+
+#### To re-measure
+
+The measurement lives in `deployment_test/`, not `integ_test/`: the latter exercises the Python
+library against AWS resources, while this checks the behaviour of what the template deploys. It
+has its own make target, so a routine `make integ-test` cannot trigger it.
+
+**It destroys the graph's data.** Before the one import whose outcome is asserted it calls
+`reset_graph` with `skipSnapshot=True`, so there is no snapshot to restore from. It also
+creates and deletes throwaway IAM roles prefixed `nxn-trusttest-` and starts real imports.
+Point it at a disposable graph.
+
+`make deployment-test` sets `NX_RUN_TRUST_MEASUREMENT=1` itself, so that variable is not the
+opt-in. The reset is gated separately on `NX_TRUST_TEST_ALLOW_RESET`, which must equal
+`NETWORKX_GRAPH_ID` — naming the graph you accept losing is the opt-in, and the module is
+skipped without it:
+
+```bash
+NETWORKX_GRAPH_ID=g-xxxxx \
+  NX_TRUST_TEST_ALLOW_RESET=g-xxxxx \
+  NETWORKX_S3_EXPORT_BUCKET_PATH=s3://<bucket>/<prefix>/ \
+  make deployment-test
+```
+
+The export case writes to a sibling prefix, `<prefix>-trust-export-<run-id>/`, so that its own
+output is never fed back into a later import, and empties it afterwards on a best-effort basis.
+
+It records a verdict per form, and asserts two of them: the shipped `no_condition` import must
+succeed, and the export must succeed. The conditioned forms are record-only — read the per-form
+summary it prints for those. The IAM propagation wait is
+`NX_TRUST_TEST_IAM_WAIT_SECONDS` (default 20 seconds); raise it if a form is rejected
+unexpectedly, since too short a wait looks the same as a refused trust.
