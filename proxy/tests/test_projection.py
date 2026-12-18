@@ -321,12 +321,8 @@ async def test_delete_graph_already_gone_archives_projection(mock_cf, client):
 
 
 @pytest.mark.asyncio
-@patch(
-    "nx_neptune_proxy.utils.aws_helper.get_settings",
-    return_value=MagicMock(graph_prefix="nxp-"),
-)
 @patch("nx_neptune_proxy.routers.projection.ClientFactory")
-async def test_delete_graph_existing_starts_deletion(mock_cf, _settings, client):
+async def test_delete_graph_existing_starts_deletion(mock_cf, client):
     pid = (await client.post("/api/v0/projection", json=SAMPLE_BODY())).json()["id"]
     store.update(pid, status="complete", graph_id="g-1")
     mock_neptune = MagicMock()
@@ -350,12 +346,8 @@ async def test_delete_graph_existing_starts_deletion(mock_cf, _settings, client)
 
 
 @pytest.mark.asyncio
-@patch(
-    "nx_neptune_proxy.utils.aws_helper.get_settings",
-    return_value=MagicMock(graph_prefix="nxp-"),
-)
 @patch("nx_neptune_proxy.routers.projection.ClientFactory")
-async def test_delete_graph_unmanaged_is_rejected(mock_cf, _settings, client):
+async def test_delete_graph_unmanaged_is_rejected(mock_cf, client):
     pid = (await client.post("/api/v0/projection", json=SAMPLE_BODY())).json()["id"]
     store.update(pid, status="complete", graph_id="g-2")
     mock_neptune = MagicMock()
