@@ -368,3 +368,38 @@ async def test_recorded_graph_not_managed_fails_without_reset(
     sm.get_or_create_graph.assert_not_called()
     sm.create_graph.assert_not_called()
     assert store.get(projection.id).status == "failed"
+
+
+@pytest.mark.asyncio
+@patch("nx_neptune.clients.client_factory.ClientFactory")
+@patch("nx_neptune.session_manager.SessionManager")
+async def test_each_run_stages_under_its_own_prefix(mock_sm_cls, mock_cf, clear_store):
+    """A failed run's CSVs stay under its staging prefix, and the import takes every
+    object under the prefix: a retry must stage elsewhere, or edges load twice."""
+    projection = _make_projection()
+    sm = mock_sm_cls.return_value
+    sm.create_graph = _created_graph("g-new", "nxp-my-graph")
+    failed = AsyncMock(side_effect=RuntimeError("import failed"))
+    sm.import_from_table = failed
+
+    await run_pipeline(projection)
+    assert store.get(projection.id).status == "failed"
+
+    neptune = mock_cf.return_value.neptune.return_value
+    neptune.get_graph.return_value = {"status": "AVAILABLE", "name": "nxp-my-graph"}
+    recorded = MagicMock(graph_id="g-new")
+    recorded.name = "nxp-my-graph"
+    sm.get_graph.return_value = recorded
+    sm.reset_graph = AsyncMock()
+    retried = AsyncMock(return_value="task-1")
+    sm.import_from_table = retried
+
+    await run_pipeline(store.get(projection.id))
+    assert store.get(projection.id).status == "complete"
+
+    first = failed.await_args.kwargs["s3_location"]
+    second = retried.await_args.kwargs["s3_location"]
+    root = f"s3://bucket/staging/{projection.id}/"
+    assert first.startswith(root) and second.startswith(root)
+    assert first != second
+    assert not second.startswith(first)
