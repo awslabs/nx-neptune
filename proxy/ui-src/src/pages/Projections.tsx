@@ -1,7 +1,9 @@
 import { useEffect, useState, useRef } from "react";
 import { useSearchParams, NavLink } from "react-router";
 import { projection, metadata, projectApi, graphActions, type Projection, type Project, type Inflight, type QueriesResponse } from "../api";
-import { Card, Button, RefreshButton, ProgressBar } from "../components/ui";
+import { Card, Button, RefreshButton, ProgressBar, ErrorAlert } from "../components/ui";
+import { AlertAction, AlertTitle } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
 import {
   TRANSIENT_POLL_MS,
   graphActionBlockedReason,
@@ -256,16 +258,16 @@ export function Projections() {
 
       {/* Error Alerts */}
       {alerts.map((alert) => (
-        <div key={alert.graphId} className="flex items-start gap-3 rounded-lg border border-red-200 bg-red-50 p-3">
-          <AlertTriangle className="mt-0.5 h-4 w-4 flex-shrink-0 text-red-600" />
-          <div className="flex-1 text-sm">
-            <p className="font-medium text-red-800">Action failed on {alert.graphName}</p>
-            <p className="text-red-700">{alert.message}</p>
-          </div>
-          <button onClick={() => dismissAlert(alert.graphId)} className="text-red-400 hover:text-red-600">
-            <X className="h-4 w-4" />
-          </button>
-        </div>
+        <ErrorAlert key={alert.graphId} className="gap-x-3 p-3">
+          <AlertTriangle />
+          <AlertTitle className="text-red-800">Action failed on {alert.graphName}</AlertTitle>
+          <p className="col-start-2">{alert.message}</p>
+          <AlertAction className="top-3 right-3">
+            <button onClick={() => dismissAlert(alert.graphId)} className="text-red-400 hover:text-red-600">
+              <X className="h-4 w-4" />
+            </button>
+          </AlertAction>
+        </ErrorAlert>
       ))}
 
         {/* Active Projections */}
@@ -318,7 +320,7 @@ export function Projections() {
                   <td className="px-4 py-3 font-medium">{s.graph_name || s.id.slice(0, 8)}</td>
                   <td className="px-4 py-3 text-gray-600">{s.project_id ? projects.get(s.project_id)?.name || "—" : "—"}</td>
                   <td className="px-4 py-3">
-                    <span className={`inline-flex rounded-full px-2 py-0.5 text-xs font-medium ${statusStyle(s.status)}`}>{s.status}</span>
+                    <Badge variant="secondary" className={statusStyle(s.status)}>{s.status}</Badge>
                   </td>
                   <td className="px-4 py-3">
                     <ProgressBar
@@ -330,7 +332,7 @@ export function Projections() {
                   <td className="px-4 py-3 text-gray-500">{new Date(s.created_at).toLocaleString()}</td>
                   <td className="px-4 py-3">
                     {graphStatus ? (
-                      <span className={`inline-flex rounded-full px-2 py-0.5 text-xs font-medium ${graphStatusStyle(graphStatus)}`}>{graphStatus.toLowerCase()}</span>
+                      <Badge variant="secondary" className={graphStatusStyle(graphStatus)}>{graphStatus.toLowerCase()}</Badge>
                     ) : <span className="text-gray-400">—</span>}
                   </td>
                   <td className="px-4 py-3">
@@ -446,7 +448,7 @@ export function Projections() {
                       <td className="px-4 py-3 font-medium text-gray-500">{s.graph_name || s.id.slice(0, 8)}</td>
                       <td className="px-4 py-3 text-gray-500">{s.project_id ? projects.get(s.project_id)?.name || "—" : "—"}</td>
                       <td className="px-4 py-3">
-                        <span className="inline-flex rounded-full bg-gray-100 px-2 py-0.5 text-xs font-medium text-gray-600">archived</span>
+                        <Badge variant="secondary" className="bg-gray-100 text-gray-600">archived</Badge>
                       </td>
                       <td className="px-4 py-3 text-gray-400">—</td>
                       <td className="px-4 py-3 text-gray-500">{new Date(s.created_at).toLocaleString()}</td>
@@ -491,9 +493,9 @@ export function Projections() {
             <div><span className="text-gray-500">Graph ID:</span> {selected.graph_id || "—"}</div>
             {selected.graph_id && graphStatuses.get(selected.graph_id) && (
               <div><span className="text-gray-500">Graph Status:</span>{" "}
-                <span className={`inline-flex rounded-full px-2 py-0.5 text-xs font-medium ${graphStatusStyle(graphStatuses.get(selected.graph_id)!)}`}>
+                <Badge variant="secondary" className={graphStatusStyle(graphStatuses.get(selected.graph_id)!)}>
                   {graphStatuses.get(selected.graph_id)!.toLowerCase()}
-                </span>
+                </Badge>
               </div>
             )}
             {summaries.get(selected.id) && (
@@ -565,10 +567,10 @@ export function Projections() {
             </Button>
           )}
           {selected.graph_id && actionStates[selected.graph_id]?.inflight?.error && (
-            <div className="flex items-start gap-2 rounded border border-red-200 bg-red-50 p-2 text-xs text-red-700">
-              <AlertTriangle className="mt-0.5 h-3 w-3 flex-shrink-0" />
+            <ErrorAlert className="gap-x-2 rounded p-2 text-xs">
+              <AlertTriangle className="size-3" />
               <span>{actionStates[selected.graph_id]!.inflight!.error}</span>
-            </div>
+            </ErrorAlert>
           )}
         </Card>
       )}
