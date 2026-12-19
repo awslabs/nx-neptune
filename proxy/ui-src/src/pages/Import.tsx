@@ -1,7 +1,7 @@
 import { useEffect, useState, useCallback, useRef } from "react";
 import { useSearchParams } from "react-router";
 import { metadata, projection, projectApi, type Projection, type ProjectionStatus, type Project, type NodeQueryInput, type EdgeQueryInput } from "../api";
-import { Button, Select, ProgressBar, Card, RefreshButton } from "../components/ui";
+import { Button, Select, ProgressBar, Card, RefreshButton, ErrorAlert } from "../components/ui";
 import { executeBlockedReason, previewBlockedReason } from "../util/blocked";
 import { Play, CheckCircle, Eye, Wand2, ChevronRight, Plus, Trash2, AlertTriangle, Info } from "lucide-react";
 
@@ -722,7 +722,7 @@ export function Import() {
                   </span>
                 )}
                 {translateError && (
-                  <div role="alert" data-testid="import-error" className="rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-700">{translateError}</div>
+                  <ErrorAlert data-testid="import-error" className="rounded-md p-3">{translateError}</ErrorAlert>
                 )}
               </div>
             )}
@@ -898,7 +898,7 @@ export function Import() {
 
       {/* Error */}
       {error && (
-        <div role="alert" data-testid="import-error" className="rounded-md border border-red-200 bg-red-50 p-4 text-sm text-red-700">{error}</div>
+        <ErrorAlert data-testid="import-error" className="rounded-md p-4">{error}</ErrorAlert>
       )}
     </div>
   );
