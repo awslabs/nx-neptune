@@ -1,6 +1,7 @@
 import { type ComponentProps, useState } from "react";
 import { RefreshCw, Copy } from "lucide-react";
 import { Button as ShadcnButton } from "@/components/ui/button";
+import { Alert } from "@/components/ui/alert";
 import { Card as ShadcnCard } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
 import { cn } from "@/lib/utils";
@@ -75,6 +76,17 @@ export function Card({ className, ...props }: ComponentProps<"div">) {
   // p-6 padding and block-like spacing. overflow-visible lets dropdowns inside a
   // card (Projects > Import) show; pages that want clipping pass overflow-hidden.
   return <ShadcnCard className={cn("gap-0 overflow-visible p-6", className)} {...props} />;
+}
+
+export function ErrorAlert({ className, ...props }: ComponentProps<typeof Alert>) {
+  // Keeps the red box the pages had: red-50 fill, red-200 edge, red-700 text.
+  return (
+    <Alert
+      variant="destructive"
+      className={cn("border-red-200 bg-red-50 text-red-700", className)}
+      {...props}
+    />
+  );
 }
 
 export function RefreshButton({ onClick, label = "Refresh" }: { onClick: () => void; label?: string }) {
