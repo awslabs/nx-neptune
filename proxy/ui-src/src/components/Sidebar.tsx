@@ -4,24 +4,56 @@ import { Network, PanelLeftClose, PanelLeftOpen, ChevronDown, ChevronRight, Circ
 import { clsx } from "clsx";
 import { projectApi, projection, type Project, type Projection } from "../api";
 import { useConfirm } from "./confirm";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import {
+  Sidebar,
+  SidebarContent,
+  SidebarGroup,
+  SidebarGroupContent,
+  SidebarGroupLabel,
+  SidebarHeader,
+  SidebarMenu,
+  SidebarMenuAction,
+  SidebarMenuBadge,
+  SidebarMenuButton,
+  SidebarMenuItem,
+  SidebarMenuSub,
+  SidebarMenuSubButton,
+  SidebarMenuSubItem,
+  useSidebar,
+} from "@/components/ui/sidebar";
 
+// "!" because the sub-menu button recolors its icons; the dot must keep its status color.
 const statusColor: Record<string, string> = {
-  complete: "text-green-500",
-  executing: "text-blue-500",
-  importing: "text-blue-500",
-  failed: "text-red-500",
+  complete: "text-green-500!",
+  executing: "text-blue-500!",
+  importing: "text-blue-500!",
+  failed: "text-red-500!",
 };
 
-export function Sidebar({ collapsed, onToggle }: { collapsed: boolean; onToggle: () => void }) {
+// The active link is tinted with the sidebar's primary color (the UI's blue)
+// rather than shadcn's default gray accent. Hover keeps the gray accent.
+const ACTIVE = "data-active:bg-sidebar-primary/10 data-active:text-sidebar-primary";
+
+// Small icon buttons in the "Projects" heading row.
+const HEADING_ACTION =
+  "rounded p-0.5 text-sidebar-foreground/50 hover:text-sidebar-foreground focus-visible:ring-2 focus-visible:ring-sidebar-ring outline-hidden";
+
+export function AppSidebar() {
   const [projects, setProjects] = useState<Project[]>([]);
   const [projections, setProjections] = useState<Projection[]>([]);
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
-  const [importDropdownOpen, setImportDropdownOpen] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const importDropdownRef = useRef<HTMLDivElement>(null);
   const location = useLocation();
   const navigate = useNavigate();
   const confirm = useConfirm();
+  const { open, toggleSidebar } = useSidebar();
 
   // Auto-expand the active project from URL
   useEffect(() => {
@@ -50,26 +82,16 @@ export function Sidebar({ collapsed, onToggle }: { collapsed: boolean; onToggle:
     return () => window.removeEventListener("projects-changed", handler);
   }, []);
 
-  // Close import dropdown on click outside
-  useEffect(() => {
-    function handleClick(e: MouseEvent) {
-      if (importDropdownRef.current && !importDropdownRef.current.contains(e.target as Node)) {
-        setImportDropdownOpen(false);
-      }
-    }
-    document.addEventListener("mousedown", handleClick);
-    return () => document.removeEventListener("mousedown", handleClick);
-  }, []);
-
   function loadProjects() {
     projectApi.list().then(setProjects);
     projection.list().then(setProjections);
   }
 
-  function toggle(id: string) {
+  function setOpenProject(id: string, isOpen: boolean) {
     setExpanded(prev => {
       const next = new Set(prev);
-      next.has(id) ? next.delete(id) : next.add(id);
+      if (isOpen) next.add(id);
+      else next.delete(id);
       return next;
     });
   }
@@ -92,145 +114,140 @@ export function Sidebar({ collapsed, onToggle }: { collapsed: boolean; onToggle:
     e.target.value = "";
   }
 
+  async function deleteProject(proj: Project) {
+    if (!(await confirm({ title: `Delete project "${proj.name}" and all its graphs?`, description: "This cannot be undone.", confirmLabel: "Delete", destructive: true }))) return;
+    await projectApi.delete(proj.id);
+    loadProjects();
+    if (location.search.includes(proj.id)) navigate("/");
+  }
+
   return (
-    <aside className={clsx("flex flex-col border-r border-gray-200 bg-white transition-all", collapsed ? "w-14" : "w-60")}>
-      <div className="flex h-14 items-center justify-between border-b border-gray-200 px-3">
-        {!collapsed && (
-          <NavLink to="/" className="flex items-center gap-2 hover:opacity-80">
-            <Network className="h-5 w-5 text-blue-600" />
-            <span className="text-sm font-semibold">nx-neptune</span>
-          </NavLink>
-        )}
-        <button
-          onClick={onToggle}
-          className="rounded p-1 text-gray-500 hover:bg-gray-100"
-          aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
-          aria-expanded={!collapsed}
-          title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
-        >
-          {collapsed ? <PanelLeftOpen className="h-4 w-4" /> : <PanelLeftClose className="h-4 w-4" />}
-        </button>
-      </div>
-      <nav className="flex-1 overflow-y-auto p-2">
-        <NavLink
-          to="/graphs"
-          title="Graphs"
-          className={({ isActive }) =>
-            clsx(
-              "flex items-center rounded-md px-3 py-2 text-sm transition-colors",
-              collapsed ? "justify-center" : "gap-3",
-              isActive
-                ? "bg-blue-50 text-blue-700 font-medium"
-                : "text-gray-600 hover:bg-gray-100 hover:text-gray-900",
-            )
-          }
-        >
-          <Network className="h-4 w-4 shrink-0" />
-          {!collapsed && "Graphs"}
+    <Sidebar collapsible="icon">
+      <SidebarHeader className="h-14 flex-row items-center justify-between border-b border-sidebar-border px-3 group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:px-2">
+        <NavLink to="/" className="flex items-center gap-2 hover:opacity-80 group-data-[collapsible=icon]:hidden">
+          <Network className="h-5 w-5 text-sidebar-primary" />
+          <span className="text-sm font-semibold">nx-neptune</span>
         </NavLink>
-        {!collapsed && (
-          <div>
-            <div className="flex items-center justify-between px-3">
-              <span className="text-xs font-semibold uppercase text-gray-400">Projects</span>
-              <div className="flex items-center gap-1">
-                <div className="relative" ref={importDropdownRef}>
-                  <button
-                    onClick={() => setImportDropdownOpen(!importDropdownOpen)}
-                    className="rounded p-0.5 text-gray-400 hover:text-gray-600"
-                    title="Import Project"
-                  >
-                    <Upload className="h-3 w-3" />
-                  </button>
-                  {importDropdownOpen && (
-                    <div className="absolute right-0 z-10 mt-1 w-36 rounded-md border border-gray-200 bg-white py-1 shadow-lg">
-                      <button
-                        className="block w-full px-3 py-1.5 text-left text-xs text-gray-700 hover:bg-gray-100"
-                        onClick={() => {
-                          setImportDropdownOpen(false);
-                          fileInputRef.current?.click();
-                        }}
-                      >
-                        Upload file
-                      </button>
-                    </div>
-                  )}
-                </div>
-                <NavLink to="/projects" className="rounded p-0.5 text-gray-400 hover:text-gray-600" title="Add Project">
-                  <Plus className="h-3 w-3" />
+        <button
+          onClick={toggleSidebar}
+          className="rounded p-1 text-sidebar-foreground/70 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
+          aria-label={open ? "Collapse sidebar" : "Expand sidebar"}
+          aria-expanded={open}
+          title={open ? "Collapse sidebar" : "Expand sidebar"}
+        >
+          {open ? <PanelLeftClose className="h-4 w-4" /> : <PanelLeftOpen className="h-4 w-4" />}
+        </button>
+      </SidebarHeader>
+
+      <SidebarContent>
+        <SidebarGroup>
+          <SidebarMenu>
+            <SidebarMenuItem>
+              <SidebarMenuButton asChild isActive={location.pathname.startsWith("/graphs")} tooltip="Graphs" className={ACTIVE}>
+                <NavLink to="/graphs">
+                  <Network />
+                  <span>Graphs</span>
                 </NavLink>
-              </div>
-              <input
-                ref={fileInputRef}
-                type="file"
-                accept=".json,application/json"
-                className="hidden"
-                onChange={handleImportFile}
-                aria-label="Import project file"
-              />
-            </div>
-            <div className="mt-2 space-y-0.5">
+              </SidebarMenuButton>
+            </SidebarMenuItem>
+          </SidebarMenu>
+        </SidebarGroup>
+
+        {/* The project tree has no icon-only form, so it hides while collapsed (as before). */}
+        <SidebarGroup className="group-data-[collapsible=icon]:hidden">
+          <SidebarGroupLabel className="justify-between">
+            <span className="uppercase">Projects</span>
+            <span className="flex items-center gap-1">
+              <DropdownMenu>
+                <DropdownMenuTrigger className={HEADING_ACTION} title="Import Project">
+                  <Upload className="h-3 w-3" />
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end">
+                  <DropdownMenuItem onSelect={() => fileInputRef.current?.click()}>Upload file</DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+              <NavLink to="/projects" className={HEADING_ACTION} title="Add Project">
+                <Plus className="h-3 w-3" />
+              </NavLink>
+            </span>
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept=".json,application/json"
+              className="hidden"
+              onChange={handleImportFile}
+              aria-label="Import project file"
+            />
+          </SidebarGroupLabel>
+          <SidebarGroupContent>
+            <SidebarMenu>
               {projects.map(proj => {
                 const projs = projByProject(proj.id);
                 const isOpen = expanded.has(proj.id);
                 const isDeleting = proj.status === "deleting";
                 return (
-                  <div key={proj.id}>
-                    <div className={clsx("group flex w-full items-center gap-1 rounded-md px-3 py-1.5 text-sm hover:bg-gray-100", isDeleting ? "text-gray-400 italic" : "text-gray-700")}>
-                      <button onClick={() => !isDeleting && toggle(proj.id)} className="shrink-0 p-0.5" disabled={isDeleting}>
+                  <Collapsible
+                    key={proj.id}
+                    asChild
+                    open={isOpen && !isDeleting}
+                    onOpenChange={(o) => setOpenProject(proj.id, o)}
+                    disabled={isDeleting}
+                  >
+                    <SidebarMenuItem>
+                      <CollapsibleTrigger
+                        className="absolute top-1.5 left-1 z-10 rounded p-1 text-sidebar-foreground/70 hover:text-sidebar-foreground disabled:opacity-50"
+                        aria-label={isOpen ? `Collapse ${proj.name}` : `Expand ${proj.name}`}
+                      >
                         {isOpen ? <ChevronDown className="h-3 w-3" /> : <ChevronRight className="h-3 w-3" />}
-                      </button>
+                      </CollapsibleTrigger>
                       {isDeleting ? (
-                        <span className="flex-1 truncate">{proj.name} (deleting...)</span>
+                        <SidebarMenuButton disabled className="pl-7 italic">
+                          <span>{proj.name} (deleting...)</span>
+                        </SidebarMenuButton>
                       ) : (
-                        <NavLink
-                          to={`/projections?project=${proj.id}`}
-                          className="flex-1 truncate font-medium hover:text-blue-600"
-                        >{proj.name}</NavLink>
+                        <SidebarMenuButton asChild className="pl-7 font-medium">
+                          <NavLink to={`/projections?project=${proj.id}`}>
+                            <span>{proj.name}</span>
+                          </NavLink>
+                        </SidebarMenuButton>
                       )}
                       {!isDeleting && (
-                        <button
-                          onClick={async (e) => {
-                            e.stopPropagation();
-                            if (!(await confirm({ title: `Delete project "${proj.name}" and all its graphs?`, description: "This cannot be undone.", confirmLabel: "Delete", destructive: true }))) return;
-                            await projectApi.delete(proj.id);
-                            loadProjects();
-                            if (location.search.includes(proj.id)) navigate("/");
-                          }}
-                          className="hidden shrink-0 rounded p-0.5 text-gray-400 hover:text-red-600 group-hover:block"
-                          title="Delete project"
-                        >
+                        <SidebarMenuAction showOnHover onClick={() => deleteProject(proj)} title="Delete project" className="hover:text-red-600">
                           <Trash2 className="h-3 w-3" />
-                        </button>
+                        </SidebarMenuAction>
                       )}
-                      {!isDeleting && projs.length > 0 && <span className="text-xs text-gray-400 group-hover:hidden">{projs.length}</span>}
-                    </div>
-                    {isOpen && (
-                      <div className="ml-5 space-y-0.5">
-                        {projs.map(p => (
-                          <NavLink
-                            key={p.id}
-                            to={`/import?projection=${p.id}`}
-                            className="flex items-center gap-2 rounded-md px-2 py-1 text-xs text-gray-600 hover:bg-gray-100"
-                          >
-                            <Circle className={clsx("h-2 w-2 fill-current", statusColor[p.status] || "text-gray-400")} />
-                            <span className="truncate">{p.graph_name || p.id.slice(0, 8)}</span>
-                          </NavLink>
-                        ))}
-                        <NavLink
-                          to={`/import?project=${proj.id}&t=${Date.now()}`}
-                          className="flex items-center gap-2 rounded-md px-2 py-1 text-xs text-gray-500 hover:bg-gray-100 hover:text-gray-700"
-                        >
-                          <span>+ Add Graph</span>
-                        </NavLink>
-                      </div>
-                    )}
-                  </div>
+                      {!isDeleting && projs.length > 0 && (
+                        <SidebarMenuBadge className="group-hover/menu-item:hidden">{projs.length}</SidebarMenuBadge>
+                      )}
+                      <CollapsibleContent>
+                        <SidebarMenuSub>
+                          {projs.map(p => (
+                            <SidebarMenuSubItem key={p.id}>
+                              <SidebarMenuSubButton asChild size="sm">
+                                <NavLink to={`/import?projection=${p.id}`}>
+                                  <Circle className={clsx("h-2! w-2! fill-current", statusColor[p.status] || "text-gray-400!")} />
+                                  <span>{p.graph_name || p.id.slice(0, 8)}</span>
+                                </NavLink>
+                              </SidebarMenuSubButton>
+                            </SidebarMenuSubItem>
+                          ))}
+                          <SidebarMenuSubItem>
+                            <SidebarMenuSubButton asChild size="sm" className="text-sidebar-foreground/70">
+                              <NavLink to={`/import?project=${proj.id}&t=${Date.now()}`}>
+                                <span>+ Add Graph</span>
+                              </NavLink>
+                            </SidebarMenuSubButton>
+                          </SidebarMenuSubItem>
+                        </SidebarMenuSub>
+                      </CollapsibleContent>
+                    </SidebarMenuItem>
+                  </Collapsible>
                 );
               })}
-            </div>
-          </div>
-        )}
-      </nav>
-    </aside>
+            </SidebarMenu>
+          </SidebarGroupContent>
+        </SidebarGroup>
+      </SidebarContent>
+    </Sidebar>
   );
 }
