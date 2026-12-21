@@ -1,7 +1,7 @@
 import { useEffect, useState, useCallback, useRef } from "react";
 import { useSearchParams } from "react-router";
 import { metadata, projection, projectApi, type Projection, type ProjectionStatus, type Project, type NodeQueryInput, type EdgeQueryInput } from "../api";
-import { Button, Select, ProgressBar, Card, RefreshButton, ErrorAlert } from "../components/ui";
+import { Button, Select, ProgressBar, Card, RefreshButton, ErrorAlert, Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../components/ui";
 import { executeBlockedReason, previewBlockedReason } from "../util/blocked";
 import { Play, CheckCircle, Eye, Wand2, ChevronRight, Plus, Trash2, AlertTriangle, Info } from "lucide-react";
 
@@ -861,18 +861,19 @@ export function Import() {
               <Card key={i}>
                 <h2 className="mb-2 text-sm font-medium">{isNode ? `Node ${i + 1}` : `Edge ${i - activeNodeCount + 1}`} Preview</h2>
                 <div className="overflow-auto">
-                  <table className="w-full text-left text-sm">
-                    <thead className="border-b bg-gray-50">
-                      <tr>{result.columns.map((col) => <th key={col} className="px-3 py-2 font-medium">{col}</th>)}</tr>
-                    </thead>
-                    <tbody>
+                  <Table>
+                    <TableHeader>
+                      <TableRow>{result.columns.map((col) => <TableHead key={col} className="px-3 py-2">{col}</TableHead>)}</TableRow>
+                    </TableHeader>
+                    <TableBody>
                       {result.rows.map((row, ri) => (
-                        <tr key={ri} className="border-b last:border-0">
-                          {row.map((cell, ci) => <td key={ci} className="px-3 py-2">{cell}</td>)}
-                        </tr>
+                        <TableRow key={ri}>
+                          {/* One line per cell: a long value (a description, an embedding) would otherwise make its row very tall. The full value shows on hover. */}
+                          {row.map((cell, ci) => <TableCell key={ci} title={cell} className="max-w-xs overflow-hidden px-3 py-2 text-ellipsis whitespace-nowrap">{cell}</TableCell>)}
+                        </TableRow>
                       ))}
-                    </tbody>
-                  </table>
+                    </TableBody>
+                  </Table>
                 </div>
               </Card>
             );

@@ -4,6 +4,14 @@ import { Button as ShadcnButton } from "@/components/ui/button";
 import { Alert } from "@/components/ui/alert";
 import { Card as ShadcnCard } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
+import {
+  Table as ShadcnTable,
+  TableBody,
+  TableCell as ShadcnTableCell,
+  TableHead as ShadcnTableHead,
+  TableHeader as ShadcnTableHeader,
+  TableRow as ShadcnTableRow,
+} from "@/components/ui/table";
 import { cn } from "@/lib/utils";
 
 // Wrappers over the shadcn components in ./ui/. Customize here, not in ./ui/,
@@ -87,6 +95,26 @@ export function ErrorAlert({ className, ...props }: ComponentProps<typeof Alert>
       {...props}
     />
   );
+}
+
+// Tables keep the spacing the pages had: px-4 py-3 cells that wrap, a gray-50
+// header, and no row hover unless a page asks for one.
+export { ShadcnTable as Table, TableBody };
+
+export function TableHeader({ className, ...props }: ComponentProps<typeof ShadcnTableHeader>) {
+  return <ShadcnTableHeader className={cn("bg-gray-50", className)} {...props} />;
+}
+
+export function TableRow({ className, ...props }: ComponentProps<typeof ShadcnTableRow>) {
+  return <ShadcnTableRow className={cn("hover:bg-transparent", className)} {...props} />;
+}
+
+export function TableHead({ className, ...props }: ComponentProps<typeof ShadcnTableHead>) {
+  return <ShadcnTableHead className={cn("h-auto px-4 py-3 whitespace-normal", className)} {...props} />;
+}
+
+export function TableCell({ className, ...props }: ComponentProps<typeof ShadcnTableCell>) {
+  return <ShadcnTableCell className={cn("px-4 py-3 whitespace-normal", className)} {...props} />;
 }
 
 export function RefreshButton({ onClick, label = "Refresh" }: { onClick: () => void; label?: string }) {
