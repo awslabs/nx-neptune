@@ -27,14 +27,73 @@ import { cn } from "@/lib/utils";
 // Wrappers over the shadcn components in ./ui/. Customize here, not in ./ui/,
 // so `npx shadcn add <name> --overwrite` can apply upstream fixes.
 
-const buttonVariant = { primary: "default", secondary: "outline", ghost: "ghost" } as const;
+const buttonVariant = {
+  primary: "default",
+  secondary: "outline",
+  ghost: "ghost",
+  link: "link",
+  destructive: "destructive",
+} as const;
 
 export function Button({
   variant = "primary",
+  size = "lg",
   ...props
-}: ComponentProps<"button"> & { variant?: keyof typeof buttonVariant }) {
+}: ComponentProps<"button"> & {
+  variant?: keyof typeof buttonVariant;
+  size?: ComponentProps<typeof ShadcnButton>["size"];
+  asChild?: boolean;
+}) {
   // size "lg" (h-9) keeps the 36px height the pages were laid out for.
-  return <ShadcnButton variant={buttonVariant[variant]} size="lg" {...props} />;
+  return <ShadcnButton variant={buttonVariant[variant]} size={size} {...props} />;
+}
+
+// The color an icon button turns on hover, by what it does.
+const iconTone = {
+  default: "hover:text-foreground",
+  primary: "hover:text-primary",
+  destructive: "hover:text-destructive",
+  // No shadcn role for these two; they match the old Stop and Start colors.
+  warning: "hover:text-amber-600",
+  success: "hover:text-green-600",
+} as const;
+
+// A small icon-only button: table row actions, close (x), remove. Muted until
+// hovered, faded when disabled. Give it an aria-label or title.
+export function IconButton({
+  tone = "default",
+  className,
+  ...props
+}: ComponentProps<"button"> & { tone?: keyof typeof iconTone }) {
+  return (
+    <ShadcnButton
+      variant="ghost"
+      size="icon-xs"
+      className={cn(
+        "text-muted-foreground disabled:opacity-30 [&_svg:not([class*='size-'])]:size-4",
+        iconTone[tone],
+        className,
+      )}
+      {...props}
+    />
+  );
+}
+
+// A full-width row that opens and closes a section below it (with a chevron).
+export function SectionToggle({ className, ...props }: ComponentProps<"button">) {
+  return (
+    <ShadcnButton
+      type="button"
+      variant="ghost"
+      className={cn(
+        // aria-expanded: shadcn's ghost button fills gray while expanded (meant for
+        // menus). A section toggle stays clear; only hover tints it.
+        "h-auto w-full justify-start gap-2 rounded-none px-3 py-2 text-left text-sm font-medium aria-expanded:bg-transparent hover:aria-expanded:bg-muted",
+        className,
+      )}
+      {...props}
+    />
+  );
 }
 
 // shadcn's NativeSelect: still a real <select>, so the Playwright tests keep

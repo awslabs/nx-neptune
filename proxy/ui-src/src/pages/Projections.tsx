@@ -1,10 +1,16 @@
 import { useEffect, useState, useRef } from "react";
 import { useSearchParams, NavLink } from "react-router";
 import { projection, metadata, projectApi, graphActions, type Projection, type Project, type Inflight, type QueriesResponse } from "../api";
-import { Card, Button, RefreshButton, ProgressBar, ErrorAlert, Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../components/ui";
+import { Card, Button, IconButton, SectionToggle, RefreshButton, ProgressBar, ErrorAlert, Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../components/ui";
 import { AlertAction, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { useConfirm } from "../components/confirm";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import {
   TRANSIENT_POLL_MS,
   graphActionBlockedReason,
@@ -25,8 +31,6 @@ export function Projections() {
   const [actionStates, setActionStates] = useState<Record<string, { actions: string[]; inflight: Inflight | null }>>({});
   const [alerts, setAlerts] = useState<{ graphId: string; graphName: string; message: string }[]>([]);
   const [archivedOpen, setArchivedOpen] = useState(false);
-  const [exportDropdownOpen, setExportDropdownOpen] = useState(false);
-  const exportDropdownRef = useRef<HTMLDivElement>(null);
   const inFlight = useRef(false);
   const navigate = useNavigate();
   const filterProjectId = searchParams.get("project");
@@ -171,17 +175,6 @@ export function Projections() {
     ["STOPPING", "STARTING", "DELETING", "CREATING"].includes(s)
   );
 
-  // Close export dropdown on click outside
-  useEffect(() => {
-    function handleClick(e: MouseEvent) {
-      if (exportDropdownRef.current && !exportDropdownRef.current.contains(e.target as Node)) {
-        setExportDropdownOpen(false);
-      }
-    }
-    document.addEventListener("mousedown", handleClick);
-    return () => document.removeEventListener("mousedown", handleClick);
-  }, []);
-
   useEffect(() => {
     if (!hasTransient) return;
     // 5s, not 30s: this only runs while a graph is mid-transition, and at 30s a
@@ -218,20 +211,15 @@ export function Projections() {
           <h1 className="text-lg font-semibold">{projectName ? `${projectName} — Projections` : "Projections"}</h1>
           <div className="flex items-center gap-2">
             {filterProjectId && (
-              <div className="relative" ref={exportDropdownRef}>
-                <button
-                  onClick={() => setExportDropdownOpen(!exportDropdownOpen)}
-                  className="inline-flex items-center gap-1 rounded-md border border-gray-300 bg-white px-3 py-1.5 text-sm font-medium text-gray-700 shadow-sm hover:bg-gray-50"
-                  title="Export project"
-                >
-                  <Download className="h-3.5 w-3.5" /> Export
-                </button>
-                {exportDropdownOpen && (
-                  <div className="absolute right-0 z-10 mt-1 w-40 rounded-md border border-gray-200 bg-white py-1 shadow-lg">
-                    <button
-                      className="block w-full px-4 py-2 text-left text-sm text-gray-700 hover:bg-gray-100"
-                      onClick={async () => {
-                        setExportDropdownOpen(false);
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button variant="secondary" size="default" className="shadow-sm" title="Export project">
+                    <Download className="h-3.5 w-3.5" /> Export
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end">
+                    <DropdownMenuItem
+                      onSelect={async () => {
                         try {
                           const data = await projectApi.export(filterProjectId);
                           const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
@@ -247,16 +235,14 @@ export function Projections() {
                       }}
                     >
                       Download
-                    </button>
-                  </div>
-                )}
-              </div>
+                    </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
             )}
             {filterProjectId && projects.has(filterProjectId) && (
-              <NavLink
-                to={`/import?project=${filterProjectId}&t=${Date.now()}`}
-                className="inline-flex items-center gap-1 rounded-md border border-gray-300 bg-white px-3 py-1.5 text-sm font-medium text-gray-700 shadow-sm hover:bg-gray-50"
-              >+ New</NavLink>
+              <Button asChild variant="secondary" size="default" className="shadow-sm">
+                <NavLink to={`/import?project=${filterProjectId}&t=${Date.now()}`}>+ New</NavLink>
+              </Button>
             )}
             <RefreshButton onClick={load} />
           </div>
@@ -269,9 +255,9 @@ export function Projections() {
           <AlertTitle className="text-red-800">Action failed on {alert.graphName}</AlertTitle>
           <p className="col-start-2">{alert.message}</p>
           <AlertAction className="top-3 right-3">
-            <button onClick={() => dismissAlert(alert.graphId)} className="text-red-400 hover:text-red-600">
-              <X className="h-4 w-4" />
-            </button>
+            <IconButton tone="destructive" onClick={() => dismissAlert(alert.graphId)} aria-label="Dismiss" title="Dismiss" className="text-destructive/60 hover:bg-transparent">
+              <X />
+            </IconButton>
           </AlertAction>
         </ErrorAlert>
       ))}
@@ -344,8 +330,8 @@ export function Projections() {
                   <TableCell>
                     <div className="flex gap-1">
                       {/* Graph Explorer */}
-                      <button
-                        className="rounded p-1 text-gray-400 hover:bg-gray-100 hover:text-blue-600 disabled:opacity-30 disabled:hover:bg-transparent"
+                      <IconButton
+                        tone="primary"
                         disabled={exploreBlocked !== null}
                         aria-label="Open in Graph Explorer"
                         title={exploreBlocked || "Open in Graph Explorer"}
@@ -363,50 +349,51 @@ export function Projections() {
                           window.open(`${geBase}/#/connect?${params}`, "_blank");
                         }}
                       >
-                        <ExternalLink className="h-4 w-4" />
-                      </button>
+                        <ExternalLink />
+                      </IconButton>
 
                       {/* Stop */}
-                      <button
-                        className="rounded p-1 text-gray-400 hover:bg-gray-100 hover:text-amber-600 disabled:opacity-30 disabled:hover:bg-transparent"
+                      <IconButton
+                        tone="warning"
                         disabled={stopBlocked !== null}
                         aria-label="Stop graph"
                         title={stopBlocked || "Stop graph"}
                         onClick={(e) => { e.stopPropagation(); performGraphAction(s.graph_id!, "stop", s.graph_name || s.graph_id!); }}
                       >
-                        <Square className="h-4 w-4" />
-                      </button>
+                        <Square />
+                      </IconButton>
 
                       {/* Start */}
-                      <button
-                        className="rounded p-1 text-gray-400 hover:bg-gray-100 hover:text-green-600 disabled:opacity-30 disabled:hover:bg-transparent"
+                      <IconButton
+                        tone="success"
                         disabled={startBlocked !== null}
                         aria-label="Start graph"
                         title={startBlocked || "Start graph"}
                         onClick={(e) => { e.stopPropagation(); performGraphAction(s.graph_id!, "start", s.graph_name || s.graph_id!); }}
                       >
-                        <Play className="h-4 w-4" />
-                      </button>
+                        <Play />
+                      </IconButton>
 
                       {/* Delete: X to discard draft, Trash2 to delete graph */}
                       {s.status === "draft" ? (
-                        <button
-                          className="rounded p-1 text-gray-400 hover:bg-gray-100 hover:text-red-600"
+                        <IconButton
+                          tone="destructive"
+                          aria-label="Discard draft"
                           title="Discard draft"
                           onClick={(e) => { e.stopPropagation(); purgeProjection(s.id, s.graph_name || s.id.slice(0, 8)); }}
                         >
-                          <X className="h-4 w-4" />
-                        </button>
+                          <X />
+                        </IconButton>
                       ) : (
-                        <button
-                          className="rounded p-1 text-gray-400 hover:bg-gray-100 hover:text-red-600 disabled:opacity-30 disabled:hover:bg-transparent"
+                        <IconButton
+                          tone="destructive"
                           disabled={deleteGraphBlocked !== null}
                           aria-label="Delete graph (archive projection)"
                           title={deleteGraphBlocked || "Delete graph (archive projection)"}
                           onClick={(e) => { e.stopPropagation(); archiveProjection(s.id, s.graph_name || s.id.slice(0, 8)); }}
                         >
-                          <Trash2 className="h-4 w-4" />
-                        </button>
+                          <Trash2 />
+                        </IconButton>
                       )}
                     </div>
                   </TableCell>
@@ -419,13 +406,16 @@ export function Projections() {
 
         {/* Archived Projections (collapsible) */}
         <div>
-          <button
-            className="flex items-center gap-1 text-sm font-medium text-gray-600 hover:text-gray-900"
+          <Button
+            variant="ghost"
+            size="sm"
+            className="-ml-2 text-sm text-muted-foreground hover:text-foreground aria-expanded:bg-transparent"
             onClick={() => setArchivedOpen(!archivedOpen)}
+            aria-expanded={archivedOpen}
           >
             {archivedOpen ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
             Archived ({archived.length})
-          </button>
+          </Button>
 
           {archivedOpen && (
             <Card className="mt-2 overflow-hidden p-0">
@@ -460,12 +450,13 @@ export function Projections() {
                       <TableCell className="text-gray-500">{new Date(s.created_at).toLocaleString()}</TableCell>
                       <TableCell><span className="text-gray-400">—</span></TableCell>
                       <TableCell>
-                        <button
-                          className="rounded-md border border-red-200 px-2 py-1 text-xs font-medium text-red-600 hover:bg-red-50 hover:border-red-300"
+                        <Button
+                          variant="destructive"
+                          size="xs"
                           onClick={(e) => { e.stopPropagation(); purgeProjection(s.id, s.graph_name || s.id.slice(0, 8)); }}
                         >
                           Delete projection job
-                        </button>
+                        </Button>
                       </TableCell>
                     </TableRow>
                   ))}
@@ -481,7 +472,7 @@ export function Projections() {
         <Card className="w-80 shrink-0 space-y-3 self-start">
           <div className="flex items-center justify-between">
             <h2 className="text-sm font-semibold">{selected.graph_name || selected.id.slice(0, 8)}</h2>
-            <button onClick={() => setSelected(null)} className="text-gray-400 hover:text-gray-600"><X className="h-4 w-4" /></button>
+            <IconButton onClick={() => setSelected(null)} aria-label="Close details" title="Close"><X /></IconButton>
           </div>
           <div className="space-y-2 text-sm">
             {selected.project_id && <div><span className="text-gray-500">Project:</span> {projects.get(selected.project_id)?.name || selected.project_id}</div>}

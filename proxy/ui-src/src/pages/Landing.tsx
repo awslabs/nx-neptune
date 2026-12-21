@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { useNavigate } from "react-router";
 import { projectApi } from "../api";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Button } from "../components/ui";
 
 /**
  * Decides where to send a visitor, then gets out of the way.
@@ -45,17 +46,19 @@ export function Landing() {
     return (
       <div className="p-6" role="alert">
         <p className="text-sm text-destructive">{error}</p>
-        <button
+        <Button
+          variant="link"
+          size="sm"
           // Re-runs the effect rather than reloading the app, which would throw
           // away everything else the session had.
           onClick={() => {
             setError(null);
             setAttempt((n) => n + 1);
           }}
-          className="mt-2 text-sm text-primary hover:underline"
+          className="mt-2 h-auto p-0 text-sm"
         >
           Retry
-        </button>
+        </Button>
       </div>
     );
   }
