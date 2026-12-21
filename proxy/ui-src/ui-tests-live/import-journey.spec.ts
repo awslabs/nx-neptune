@@ -65,8 +65,8 @@ async function importJourney(page: Page, cfg: ImportConfig, opts: { memory: numb
   await expect(row).toContainText("AVAILABLE", { timeout: 2 * 60_000 });
 
   // 6. Delete it from the UI (this also cleans up after the test).
-  page.once("dialog", (dialog) => dialog.accept());
   await row.getByTitle("Delete graph").click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Delete" }).click();
   await expect(row).toHaveCount(0, { timeout: DELETE_TIMEOUT });
 }
 
