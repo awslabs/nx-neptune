@@ -3,6 +3,7 @@ import { metadata, graphActions, Inflight } from "../api";
 import { Card, RefreshButton, ErrorAlert, Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../components/ui";
 import { AlertAction, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
+import { useConfirm } from "../components/confirm";
 import {
   TRANSIENT_POLL_MS,
   graphActionBlockedReason,
@@ -111,9 +112,17 @@ export function Graphs() {
     return () => clearInterval(interval);
   }, [hasTransient, load]);
 
+  const confirm = useConfirm();
+
   async function performAction(graphId: string, action: string, graphName: string) {
-    if (action === "delete" && !confirm(`Delete graph ${graphName}? This cannot be undone.`)) return;
-    if (action === "stop" && !confirm(`Stop graph ${graphName}? It will become unavailable until restarted.`)) return;
+    if (
+      action === "delete" &&
+      !(await confirm({ title: `Delete graph ${graphName}?`, description: "This cannot be undone.", confirmLabel: "Delete", destructive: true }))
+    ) return;
+    if (
+      action === "stop" &&
+      !(await confirm({ title: `Stop graph ${graphName}?`, description: "It will become unavailable until restarted.", confirmLabel: "Stop" }))
+    ) return;
 
     try {
       await graphActions.perform(graphId, action);
