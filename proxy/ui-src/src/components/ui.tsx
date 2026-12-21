@@ -11,6 +11,7 @@ import {
   ComboboxItem,
   ComboboxList,
 } from "@/components/ui/combobox";
+import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Progress } from "@/components/ui/progress";
 import {
@@ -52,6 +53,12 @@ export function Select({ className, ...props }: Omit<ComponentProps<"select">, "
       {...props}
     />
   );
+}
+
+// shadcn's Input at the size the pages were laid out for (the height of the
+// selects next to it, with their rounded edge and shadow).
+export function TextInput({ className, ...props }: ComponentProps<"input">) {
+  return <Input className={cn("h-[38px] rounded-md bg-background px-3 py-2 shadow-sm md:text-sm", className)} {...props} />;
 }
 
 // A select you can type into to filter, for long lists (databases, buckets).

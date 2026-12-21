@@ -18,9 +18,12 @@
   }
 }
 
-/* Keeps the current page colors until the pages move to the theme variables. */
+/*
+  The page background stays gray-50: --background is white, because cards,
+  inputs and outline buttons sit on it. Text comes from --foreground (gray-900).
+*/
 body {
-  @apply bg-gray-50 text-gray-900 antialiased;
+  @apply bg-gray-50 antialiased;
   margin: 0;
 }
 /*
