@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { test, expect, importFormReady } from "./fixtures";
+import { test, expect, importFormReady, pickOption } from "./fixtures";
 
 // UI behaviour added for graph sessions (4 and 8 NCU graphs): the Import memory
 // selector lists the sizes the proxy reports, including 4 and 8.
@@ -35,7 +35,7 @@ test.describe("Graph sessions", () => {
     test("saves the chosen session size on the draft projection", async ({ page, api }) => {
       await openImport(page);
       await page.getByLabel(/Memory/).selectOption("8");
-      await page.getByLabel("Database").selectOption("finance");
+      await pickOption(page, "Database", "finance");
 
       await expect.poll(() => api.find("POST", "/projection").length).toBeGreaterThan(0);
       expect(api.find("POST", "/projection")[0].body).toMatchObject({ graph_memory_gb: 8, project_id: "p1" });

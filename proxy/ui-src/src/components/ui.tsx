@@ -3,6 +3,14 @@ import { RefreshCw, Copy } from "lucide-react";
 import { Button as ShadcnButton } from "@/components/ui/button";
 import { Alert } from "@/components/ui/alert";
 import { Card as ShadcnCard } from "@/components/ui/card";
+import {
+  Combobox,
+  ComboboxContent,
+  ComboboxEmpty,
+  ComboboxInput,
+  ComboboxItem,
+  ComboboxList,
+} from "@/components/ui/combobox";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Progress } from "@/components/ui/progress";
 import {
@@ -43,6 +51,59 @@ export function Select({ className, ...props }: Omit<ComponentProps<"select">, "
       )}
       {...props}
     />
+  );
+}
+
+// A select you can type into to filter, for long lists (databases, buckets).
+// `value` is the page's own state: "" shows the placeholder, so a form reset
+// clears it. Picking the clear (x) button sets it back to "".
+export function SearchSelect({
+  value,
+  onValueChange,
+  items,
+  placeholder,
+  disabled,
+  className,
+  emptyText = "No matches",
+  ...aria
+}: {
+  value: string;
+  onValueChange: (value: string) => void;
+  items: string[];
+  placeholder?: string;
+  disabled?: boolean;
+  className?: string;
+  emptyText?: string;
+  "aria-label"?: string;
+  "aria-invalid"?: boolean;
+  "aria-describedby"?: string;
+}) {
+  return (
+    <Combobox
+      items={items}
+      value={value || null}
+      onValueChange={(next) => onValueChange((next as string | null) ?? "")}
+      disabled={disabled}
+    >
+      <ComboboxInput
+        placeholder={placeholder}
+        disabled={disabled}
+        showClear={!!value && !disabled}
+        // The height and edge the native selects next to it have.
+        className={cn("h-[38px] w-full rounded-md border-gray-300 bg-white shadow-sm", className)}
+        {...aria}
+      />
+      <ComboboxContent>
+        <ComboboxEmpty>{emptyText}</ComboboxEmpty>
+        <ComboboxList>
+          {(item: string) => (
+            <ComboboxItem key={item} value={item}>
+              {item}
+            </ComboboxItem>
+          )}
+        </ComboboxList>
+      </ComboboxContent>
+    </Combobox>
   );
 }
 
