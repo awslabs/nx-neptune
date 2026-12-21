@@ -5,13 +5,13 @@ import { test, expect } from "./fixtures";
 test.describe("Delete the graph of a projection", () => {
   test("a projection whose graph is gone moves to Archived", async ({ page, useApi }) => {
     const api = await useApi({ graphs: [] }); // g-abc123 no longer exists
-    page.on("dialog", (dialog) => dialog.accept());
 
     await page.goto("/projections?project=p1");
     const row = page.getByRole("row", { name: /fraud-demo/ });
     await expect(row).toBeVisible();
 
     await row.getByTitle("Delete graph (archive projection)").click();
+    await page.getByRole("alertdialog").getByRole("button", { name: "Delete graph" }).click();
 
     await expect.poll(() => api.find("POST", /\/delete-graph$/).length).toBe(1);
     // Gone from the active table, listed under Archived.
