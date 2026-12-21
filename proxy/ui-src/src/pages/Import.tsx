@@ -869,7 +869,7 @@ export function Import() {
                       {result.rows.map((row, ri) => (
                         <TableRow key={ri}>
                           {/* One line per cell: a long value (a description, an embedding) would otherwise make its row very tall. The full value shows on hover. */}
-                          {row.map((cell, ci) => <TableCell key={ci} title={cell} className="max-w-xs truncate px-3 py-2">{cell}</TableCell>)}
+                          {row.map((cell, ci) => <TableCell key={ci} title={cell} className="max-w-xs overflow-hidden px-3 py-2 text-ellipsis whitespace-nowrap">{cell}</TableCell>)}
                         </TableRow>
                       ))}
                     </TableBody>
