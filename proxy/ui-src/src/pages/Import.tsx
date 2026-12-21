@@ -1,7 +1,7 @@
 import { useEffect, useState, useCallback, useRef } from "react";
 import { useSearchParams } from "react-router";
 import { metadata, projection, projectApi, type Projection, type ProjectionStatus, type Project, type NodeQueryInput, type EdgeQueryInput } from "../api";
-import { SearchSelect, Button, IconButton, SectionToggle, Select, ProgressBar, Card, RefreshButton, ErrorAlert, Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../components/ui";
+import { SearchSelect, TextInput, TextArea, Button, IconButton, SectionToggle, Select, ProgressBar, Card, RefreshButton, ErrorAlert, Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../components/ui";
 import { executeBlockedReason, previewBlockedReason } from "../util/blocked";
 import { Play, CheckCircle, Eye, Wand2, ChevronRight, Plus, Trash2, AlertTriangle, Info } from "lucide-react";
 
@@ -640,8 +640,7 @@ export function Import() {
             </label>
             <label className="space-y-1">
               <span className="text-sm font-medium text-gray-700">Graph Name</span>
-              <input
-                className={`w-full rounded-md border px-3 py-2 text-sm shadow-sm focus:ring-1 ${graphNameErrorText ? "border-red-500 focus:border-red-500 focus:ring-red-500" : "border-gray-300 focus:border-blue-500 focus:ring-blue-500"}`}
+              <TextInput
                 placeholder="my-graph"
                 value={graphName}
                 onChange={(e) => setGraphName(e.target.value)}
@@ -668,8 +667,7 @@ export function Import() {
               <div className="space-y-4 border-t border-gray-200 p-3">
                 <label className="block space-y-1">
                   <span className="text-sm font-medium text-gray-700">Vector Dimension</span>
-                  <input
-                    className={`w-full rounded-md border px-3 py-2 text-sm shadow-sm focus:ring-1 disabled:bg-gray-100 disabled:text-gray-500 ${vectorDimensionError ? "border-red-500 focus:border-red-500 focus:ring-red-500" : "border-gray-300 focus:border-blue-500 focus:ring-blue-500"}`}
+                  <TextInput
                     inputMode="numeric"
                     placeholder="None"
                     value={vectorDimension}
@@ -706,8 +704,8 @@ export function Import() {
             {pgqOpen && (
               <div className="space-y-2 border-t border-gray-200 p-3">
                 <p className="text-xs text-gray-500">Define the graph with a <em>PGQ (property graph query)</em> statement beginning with <code>CREATE PROPERTY GRAPH</code>. <em>Translate and Validate SQL Queries</em> translates it into node and edge SQL queries and validates the SQL against the selected catalog and database.</p>
-                <textarea
-                  className="w-full rounded-md border border-gray-300 px-3 py-2 text-sm font-mono shadow-sm focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
+                <TextArea
+                  className="font-mono"
                   rows={10}
                   placeholder={"CREATE PROPERTY GRAPH g\n  VERTEX TABLES (\n    accounts AS account KEY (id) LABEL account PROPERTIES (name)\n  )\n  EDGE TABLES (\n    transfers SOURCE (src) REFERENCES account\n              DESTINATION (dst) REFERENCES account\n              LABEL transfer PROPERTIES (amount)\n  )"}
                   value={propertyGraph}
@@ -757,8 +755,9 @@ export function Import() {
                             </IconButton>
                           )}
                         </div>
-                        <textarea
-                          className="w-full px-3 py-2 text-sm font-mono border-0 focus:ring-0 resize-y"
+                        <TextArea
+                          // Sits inside the query card, which draws the edge.
+                          className="resize-y rounded-none border-0 font-mono shadow-none focus-visible:ring-0"
                           rows={3}
                           placeholder="SELECT id AS &quot;~id&quot;, 'Label' AS &quot;~label&quot;, col1 FROM table"
                           value={nq.sql}
@@ -791,8 +790,9 @@ export function Import() {
                             </IconButton>
                           )}
                         </div>
-                        <textarea
-                          className="w-full px-3 py-2 text-sm font-mono border-0 focus:ring-0 resize-y"
+                        <TextArea
+                          // Sits inside the query card, which draws the edge.
+                          className="resize-y rounded-none border-0 font-mono shadow-none focus-visible:ring-0"
                           rows={3}
                           placeholder="SELECT id AS &quot;~id&quot;, src AS &quot;~from&quot;, dst AS &quot;~to&quot;, 'Label' AS &quot;~label&quot; FROM table"
                           value={eq.sql}

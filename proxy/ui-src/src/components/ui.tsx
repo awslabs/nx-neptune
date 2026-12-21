@@ -13,6 +13,7 @@ import {
 } from "@/components/ui/combobox";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
+import { Textarea } from "@/components/ui/textarea";
 import { Progress } from "@/components/ui/progress";
 import {
   Table as ShadcnTable,
@@ -116,8 +117,29 @@ export function Select({ className, ...props }: Omit<ComponentProps<"select">, "
 
 // shadcn's Input at the size the pages were laid out for (the height of the
 // selects next to it, with their rounded edge and shadow).
+// aria-invalid gives the red edge; disabled keeps the old gray fill, not a fade.
 export function TextInput({ className, ...props }: ComponentProps<"input">) {
-  return <Input className={cn("h-[38px] rounded-md bg-background px-3 py-2 shadow-sm md:text-sm", className)} {...props} />;
+  return (
+    <Input
+      className={cn(
+        "h-[38px] rounded-md bg-background px-3 py-2 shadow-sm md:text-sm",
+        "disabled:bg-muted disabled:text-muted-foreground disabled:opacity-100",
+        className,
+      )}
+      {...props}
+    />
+  );
+}
+
+// shadcn's Textarea with the pages' padding. field-sizing-fixed: shadcn grows
+// the box with its content, which would ignore `rows`; the pages set a height.
+export function TextArea({ className, ...props }: ComponentProps<"textarea">) {
+  return (
+    <Textarea
+      className={cn("field-sizing-fixed min-h-0 rounded-md bg-background px-3 py-2 shadow-sm md:text-sm", className)}
+      {...props}
+    />
+  );
 }
 
 // A select you can type into to filter, for long lists (databases, buckets).
