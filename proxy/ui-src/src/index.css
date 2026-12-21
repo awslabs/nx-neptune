@@ -18,9 +18,12 @@
   }
 }
 
-/* Keeps the current page colors until the pages move to the theme variables. */
+/*
+  The page background stays gray-50: --background is white, because cards,
+  inputs and outline buttons sit on it. Text comes from --foreground (gray-900).
+*/
 body {
-  @apply bg-gray-50 text-gray-900 antialiased;
+  @apply bg-gray-50 antialiased;
   margin: 0;
 }
 /*
@@ -72,24 +75,29 @@ body {
   ---break---
 */
 :root {
-  /* primary and ring: Tailwind blue-600 / blue-500, the UI's existing blue. */
+  /*
+    The UI's existing palette, as Tailwind values:
+    primary/ring = blue-600/blue-500; foreground = gray-900; muted-foreground = gray-500;
+    muted/secondary/accent = gray-100; border = gray-200; input = gray-300.
+    Pages moving from fixed classes (text-gray-500, ...) to these keep their look.
+  */
   --background: oklch(1 0 0);
-  --foreground: oklch(0.145 0 0);
+  --foreground: oklch(0.21 0.034 264.665);
   --card: oklch(1 0 0);
-  --card-foreground: oklch(0.145 0 0);
+  --card-foreground: oklch(0.21 0.034 264.665);
   --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.145 0 0);
+  --popover-foreground: oklch(0.21 0.034 264.665);
   --primary: oklch(0.546 0.245 262.881);
   --primary-foreground: oklch(0.985 0 0);
-  --secondary: oklch(0.97 0 0);
-  --secondary-foreground: oklch(0.205 0 0);
-  --muted: oklch(0.97 0 0);
-  --muted-foreground: oklch(0.556 0 0);
-  --accent: oklch(0.97 0 0);
-  --accent-foreground: oklch(0.205 0 0);
+  --secondary: oklch(0.967 0.003 264.542);
+  --secondary-foreground: oklch(0.21 0.034 264.665);
+  --muted: oklch(0.967 0.003 264.542);
+  --muted-foreground: oklch(0.551 0.027 264.364);
+  --accent: oklch(0.967 0.003 264.542);
+  --accent-foreground: oklch(0.21 0.034 264.665);
   --destructive: oklch(0.577 0.245 27.325);
-  --border: oklch(0.922 0 0);
-  --input: oklch(0.922 0 0);
+  --border: oklch(0.928 0.006 264.531);
+  --input: oklch(0.872 0.01 258.338);
   --ring: oklch(0.623 0.214 259.815);
   --chart-1: oklch(0.87 0 0);
   --chart-2: oklch(0.556 0 0);
@@ -99,12 +107,12 @@ body {
   --radius: 0.625rem;
   /* sidebar, sidebar-primary and sidebar-ring: the old panel's white and the UI's blue (same as primary and ring). */
   --sidebar: oklch(1 0 0);
-  --sidebar-foreground: oklch(0.145 0 0);
+  --sidebar-foreground: oklch(0.21 0.034 264.665);
   --sidebar-primary: oklch(0.546 0.245 262.881);
   --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.97 0 0);
-  --sidebar-accent-foreground: oklch(0.205 0 0);
-  --sidebar-border: oklch(0.922 0 0);
+  --sidebar-accent: oklch(0.967 0.003 264.542);
+  --sidebar-accent-foreground: oklch(0.21 0.034 264.665);
+  --sidebar-border: oklch(0.928 0.006 264.531);
   --sidebar-ring: oklch(0.623 0.214 259.815);
 }
 /*

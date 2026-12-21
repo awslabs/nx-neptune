@@ -1,6 +1,6 @@
 import { useEffect, useState, useCallback, useRef } from "react";
 import { metadata, graphActions, Inflight } from "../api";
-import { Card, RefreshButton, ErrorAlert, Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../components/ui";
+import { Card, RefreshButton, ErrorAlert, IconButton, Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../components/ui";
 import { AlertAction, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { useConfirm } from "../components/confirm";
@@ -177,9 +177,9 @@ export function Graphs() {
           <AlertTitle className="text-red-800">Action failed on {alert.graphName}</AlertTitle>
           <p className="col-start-2">{alert.message}</p>
           <AlertAction className="top-3 right-3">
-            <button onClick={() => dismissAlert(alert.graphId)} className="text-red-400 hover:text-red-600">
-              <X className="h-4 w-4" />
-            </button>
+            <IconButton tone="destructive" onClick={() => dismissAlert(alert.graphId)} aria-label="Dismiss" title="Dismiss" className="text-destructive/60 hover:bg-transparent">
+              <X />
+            </IconButton>
           </AlertAction>
         </ErrorAlert>
       ))}
@@ -246,8 +246,8 @@ export function Graphs() {
                     <TableCell>
                       <div className="flex gap-1">
                         {/* Graph Explorer */}
-                        <button
-                          className="rounded p-1 text-gray-400 hover:bg-gray-100 hover:text-blue-600 disabled:opacity-30 disabled:hover:bg-transparent"
+                        <IconButton
+                          tone="primary"
                           disabled={exploreBlocked !== null}
                           aria-label="Open in Graph Explorer"
                           title={exploreBlocked || "Open in Graph Explorer"}
@@ -264,41 +264,41 @@ export function Graphs() {
                             window.open(`${geBase}/#/connect?${params}`, "_blank");
                           }}
                         >
-                          <ExternalLink className="h-4 w-4" />
-                        </button>
+                          <ExternalLink />
+                        </IconButton>
 
                         {/* Stop */}
-                        <button
-                          className="rounded p-1 text-gray-400 hover:bg-gray-100 hover:text-amber-600 disabled:opacity-30 disabled:hover:bg-transparent"
+                        <IconButton
+                          tone="warning"
                           disabled={stopBlocked !== null}
                           aria-label="Stop graph"
                           title={stopBlocked || "Stop graph"}
                           onClick={() => performAction(g.id, "stop", g.name)}
                         >
-                          <Square className="h-4 w-4" />
-                        </button>
+                          <Square />
+                        </IconButton>
 
                         {/* Start */}
-                        <button
-                          className="rounded p-1 text-gray-400 hover:bg-gray-100 hover:text-green-600 disabled:opacity-30 disabled:hover:bg-transparent"
+                        <IconButton
+                          tone="success"
                           disabled={startBlocked !== null}
                           aria-label="Start graph"
                           title={startBlocked || "Start graph"}
                           onClick={() => performAction(g.id, "start", g.name)}
                         >
-                          <Play className="h-4 w-4" />
-                        </button>
+                          <Play />
+                        </IconButton>
 
                         {/* Delete */}
-                        <button
-                          className="rounded p-1 text-gray-400 hover:bg-gray-100 hover:text-red-600 disabled:opacity-30 disabled:hover:bg-transparent"
+                        <IconButton
+                          tone="destructive"
                           disabled={deleteBlocked !== null}
                           aria-label="Delete graph"
                           title={deleteBlocked || "Delete graph"}
                           onClick={() => performAction(g.id, "delete", g.name)}
                         >
-                          <Trash2 className="h-4 w-4" />
-                        </button>
+                          <Trash2 />
+                        </IconButton>
                       </div>
                     </TableCell>
                   </TableRow>

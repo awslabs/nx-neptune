@@ -11,7 +11,9 @@ import {
   ComboboxItem,
   ComboboxList,
 } from "@/components/ui/combobox";
+import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
+import { Textarea } from "@/components/ui/textarea";
 import { Progress } from "@/components/ui/progress";
 import {
   Table as ShadcnTable,
@@ -26,14 +28,73 @@ import { cn } from "@/lib/utils";
 // Wrappers over the shadcn components in ./ui/. Customize here, not in ./ui/,
 // so `npx shadcn add <name> --overwrite` can apply upstream fixes.
 
-const buttonVariant = { primary: "default", secondary: "outline", ghost: "ghost" } as const;
+const buttonVariant = {
+  primary: "default",
+  secondary: "outline",
+  ghost: "ghost",
+  link: "link",
+  destructive: "destructive",
+} as const;
 
 export function Button({
   variant = "primary",
+  size = "lg",
   ...props
-}: ComponentProps<"button"> & { variant?: keyof typeof buttonVariant }) {
+}: ComponentProps<"button"> & {
+  variant?: keyof typeof buttonVariant;
+  size?: ComponentProps<typeof ShadcnButton>["size"];
+  asChild?: boolean;
+}) {
   // size "lg" (h-9) keeps the 36px height the pages were laid out for.
-  return <ShadcnButton variant={buttonVariant[variant]} size="lg" {...props} />;
+  return <ShadcnButton variant={buttonVariant[variant]} size={size} {...props} />;
+}
+
+// The color an icon button turns on hover, by what it does.
+const iconTone = {
+  default: "hover:text-foreground",
+  primary: "hover:text-primary",
+  destructive: "hover:text-destructive",
+  // No shadcn role for these two; they match the old Stop and Start colors.
+  warning: "hover:text-amber-600",
+  success: "hover:text-green-600",
+} as const;
+
+// A small icon-only button: table row actions, close (x), remove. Muted until
+// hovered, faded when disabled. Give it an aria-label or title.
+export function IconButton({
+  tone = "default",
+  className,
+  ...props
+}: ComponentProps<"button"> & { tone?: keyof typeof iconTone }) {
+  return (
+    <ShadcnButton
+      variant="ghost"
+      size="icon-xs"
+      className={cn(
+        "text-muted-foreground disabled:opacity-30 [&_svg:not([class*='size-'])]:size-4",
+        iconTone[tone],
+        className,
+      )}
+      {...props}
+    />
+  );
+}
+
+// A full-width row that opens and closes a section below it (with a chevron).
+export function SectionToggle({ className, ...props }: ComponentProps<"button">) {
+  return (
+    <ShadcnButton
+      type="button"
+      variant="ghost"
+      className={cn(
+        // aria-expanded: shadcn's ghost button fills gray while expanded (meant for
+        // menus). A section toggle stays clear; only hover tints it.
+        "h-auto w-full justify-start gap-2 rounded-none px-3 py-2 text-left text-sm font-medium aria-expanded:bg-transparent hover:aria-expanded:bg-muted",
+        className,
+      )}
+      {...props}
+    />
+  );
 }
 
 // shadcn's NativeSelect: still a real <select>, so the Playwright tests keep
@@ -49,6 +110,33 @@ export function Select({ className, ...props }: Omit<ComponentProps<"select">, "
         "[&_select:disabled]:bg-gray-100 [&_select:disabled]:text-gray-500",
         className,
       )}
+      {...props}
+    />
+  );
+}
+
+// shadcn's Input at the size the pages were laid out for (the height of the
+// selects next to it, with their rounded edge and shadow).
+// aria-invalid gives the red edge; disabled keeps the old gray fill, not a fade.
+export function TextInput({ className, ...props }: ComponentProps<"input">) {
+  return (
+    <Input
+      className={cn(
+        "h-[38px] rounded-md bg-background px-3 py-2 shadow-sm md:text-sm",
+        "disabled:bg-muted disabled:text-muted-foreground disabled:opacity-100",
+        className,
+      )}
+      {...props}
+    />
+  );
+}
+
+// shadcn's Textarea with the pages' padding. field-sizing-fixed: shadcn grows
+// the box with its content, which would ignore `rows`; the pages set a height.
+export function TextArea({ className, ...props }: ComponentProps<"textarea">) {
+  return (
+    <Textarea
+      className={cn("field-sizing-fixed min-h-0 rounded-md bg-background px-3 py-2 shadow-sm md:text-sm", className)}
       {...props}
     />
   );

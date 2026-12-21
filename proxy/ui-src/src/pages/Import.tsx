@@ -1,7 +1,7 @@
 import { useEffect, useState, useCallback, useRef } from "react";
 import { useSearchParams } from "react-router";
 import { metadata, projection, projectApi, type Projection, type ProjectionStatus, type Project, type NodeQueryInput, type EdgeQueryInput } from "../api";
-import { SearchSelect, Button, Select, ProgressBar, Card, RefreshButton, ErrorAlert, Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../components/ui";
+import { SearchSelect, TextInput, TextArea, Button, IconButton, SectionToggle, Select, ProgressBar, Card, RefreshButton, ErrorAlert, Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../components/ui";
 import { executeBlockedReason, previewBlockedReason } from "../util/blocked";
 import { Play, CheckCircle, Eye, Wand2, ChevronRight, Plus, Trash2, AlertTriangle, Info } from "lucide-react";
 
@@ -640,8 +640,7 @@ export function Import() {
             </label>
             <label className="space-y-1">
               <span className="text-sm font-medium text-gray-700">Graph Name</span>
-              <input
-                className={`w-full rounded-md border px-3 py-2 text-sm shadow-sm focus:ring-1 ${graphNameErrorText ? "border-red-500 focus:border-red-500 focus:ring-red-500" : "border-gray-300 focus:border-blue-500 focus:ring-blue-500"}`}
+              <TextInput
                 placeholder="my-graph"
                 value={graphName}
                 onChange={(e) => setGraphName(e.target.value)}
@@ -660,21 +659,15 @@ export function Import() {
           </div>
           {/* Optional configuration (collapsed by default) */}
           <div className="rounded-md border border-gray-200">
-            <button
-              type="button"
-              onClick={() => setOptionalOpen((o) => !o)}
-              aria-expanded={optionalOpen}
-              className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm font-medium text-gray-700 hover:bg-gray-50"
-            >
+            <SectionToggle onClick={() => setOptionalOpen((o) => !o)} aria-expanded={optionalOpen}>
               <ChevronRight className={`h-4 w-4 transition-transform ${optionalOpen ? "rotate-90" : ""}`} />
               Optional Configuration
-            </button>
+            </SectionToggle>
             {optionalOpen && (
               <div className="space-y-4 border-t border-gray-200 p-3">
                 <label className="block space-y-1">
                   <span className="text-sm font-medium text-gray-700">Vector Dimension</span>
-                  <input
-                    className={`w-full rounded-md border px-3 py-2 text-sm shadow-sm focus:ring-1 disabled:bg-gray-100 disabled:text-gray-500 ${vectorDimensionError ? "border-red-500 focus:border-red-500 focus:ring-red-500" : "border-gray-300 focus:border-blue-500 focus:ring-blue-500"}`}
+                  <TextInput
                     inputMode="numeric"
                     placeholder="None"
                     value={vectorDimension}
@@ -703,20 +696,16 @@ export function Import() {
           <p className="text-sm text-gray-600">Start a graph projection from a data lake using Athena. Define the projection with PGQ, which translates to Athena SQL, OR write Athena SQL directly. Validate the SQL queries against the selected catalog and database before executing running the projection.</p>
           {/* PGQ generator (optional, collapsible) */}
           <div className="rounded-md border border-gray-200">
-            <button
-              type="button"
-              onClick={() => setPgqOpen((o) => !o)}
-              className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm font-medium text-gray-700 hover:bg-gray-50"
-            >
+            <SectionToggle onClick={() => setPgqOpen((o) => !o)} aria-expanded={pgqOpen}>
               <ChevronRight className={`h-4 w-4 transition-transform ${pgqOpen ? "rotate-90" : ""}`} />
               Property Graph Schema (PGQ)
-              <span className="font-normal text-gray-400">optional</span>
-            </button>
+              <span className="font-normal text-muted-foreground">optional</span>
+            </SectionToggle>
             {pgqOpen && (
               <div className="space-y-2 border-t border-gray-200 p-3">
                 <p className="text-xs text-gray-500">Define the graph with a <em>PGQ (property graph query)</em> statement beginning with <code>CREATE PROPERTY GRAPH</code>. <em>Translate and Validate SQL Queries</em> translates it into node and edge SQL queries and validates the SQL against the selected catalog and database.</p>
-                <textarea
-                  className="w-full rounded-md border border-gray-300 px-3 py-2 text-sm font-mono shadow-sm focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
+                <TextArea
+                  className="font-mono"
                   rows={10}
                   placeholder={"CREATE PROPERTY GRAPH g\n  VERTEX TABLES (\n    accounts AS account KEY (id) LABEL account PROPERTIES (name)\n  )\n  EDGE TABLES (\n    transfers SOURCE (src) REFERENCES account\n              DESTINATION (dst) REFERENCES account\n              LABEL transfer PROPERTIES (amount)\n  )"}
                   value={propertyGraph}
@@ -738,14 +727,10 @@ export function Import() {
           </div>
 
           <div className="rounded-md border border-gray-200">
-            <button
-              type="button"
-              onClick={() => setNodeEdgeOpen((o) => !o)}
-              className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm font-medium text-gray-700 hover:bg-gray-50"
-            >
+            <SectionToggle onClick={() => setNodeEdgeOpen((o) => !o)} aria-expanded={nodeEdgeOpen}>
               <ChevronRight className={`h-4 w-4 transition-transform ${nodeEdgeOpen ? "rotate-90" : ""}`} />
               Athena SQL (node &amp; edge queries)
-            </button>
+            </SectionToggle>
             {nodeEdgeOpen && (
               <div className="space-y-5 border-t border-gray-200 p-3">
                 <p className="text-xs text-gray-500">These queries are imported as written. Validate after making changes.</p>
@@ -753,9 +738,9 @@ export function Import() {
                 <div className="space-y-3">
                   <div className="flex items-center justify-between">
                     <h2 className="text-sm font-semibold">Node Queries</h2>
-                    <button onClick={addNodeQuery} className="flex items-center gap-1 text-xs text-blue-600 hover:text-blue-800">
+                    <Button variant="link" size="xs" className="h-auto p-0" onClick={addNodeQuery} aria-label="Add node query">
                       <Plus className="h-3 w-3" /> Add
-                    </button>
+                    </Button>
                   </div>
                   <div className="max-h-72 space-y-3 overflow-y-auto pr-1">
                     {nodeQueries.map((nq, i) => (
@@ -765,13 +750,14 @@ export function Import() {
                             Node {i + 1}{nq.failed && " — failed validation"}
                           </span>
                           {nodeQueries.length > 1 && (
-                            <button onClick={() => removeNodeQuery(i)} className="text-gray-400 hover:text-red-600">
-                              <Trash2 className="h-3 w-3" />
-                            </button>
+                            <IconButton tone="destructive" className="size-5 [&_svg:not([class*='size-'])]:size-3" onClick={() => removeNodeQuery(i)} aria-label="Remove node query" title="Remove">
+                              <Trash2 />
+                            </IconButton>
                           )}
                         </div>
-                        <textarea
-                          className="w-full px-3 py-2 text-sm font-mono border-0 focus:ring-0 resize-y"
+                        <TextArea
+                          // Sits inside the query card, which draws the edge.
+                          className="resize-y rounded-none border-0 font-mono shadow-none focus-visible:ring-0"
                           rows={3}
                           placeholder="SELECT id AS &quot;~id&quot;, 'Label' AS &quot;~label&quot;, col1 FROM table"
                           value={nq.sql}
@@ -787,9 +773,9 @@ export function Import() {
                 <div className="space-y-3">
                   <div className="flex items-center justify-between">
                     <h2 className="text-sm font-semibold">Edge Queries</h2>
-                    <button onClick={addEdgeQuery} className="flex items-center gap-1 text-xs text-blue-600 hover:text-blue-800">
+                    <Button variant="link" size="xs" className="h-auto p-0" onClick={addEdgeQuery} aria-label="Add edge query">
                       <Plus className="h-3 w-3" /> Add
-                    </button>
+                    </Button>
                   </div>
                   <div className="max-h-72 space-y-3 overflow-y-auto pr-1">
                     {edgeQueries.map((eq, i) => (
@@ -799,13 +785,14 @@ export function Import() {
                             Edge {i + 1}{eq.failed && " — failed validation"}
                           </span>
                           {edgeQueries.length > 1 && (
-                            <button onClick={() => removeEdgeQuery(i)} className="text-gray-400 hover:text-red-600">
-                              <Trash2 className="h-3 w-3" />
-                            </button>
+                            <IconButton tone="destructive" className="size-5 [&_svg:not([class*='size-'])]:size-3" onClick={() => removeEdgeQuery(i)} aria-label="Remove edge query" title="Remove">
+                              <Trash2 />
+                            </IconButton>
                           )}
                         </div>
-                        <textarea
-                          className="w-full px-3 py-2 text-sm font-mono border-0 focus:ring-0 resize-y"
+                        <TextArea
+                          // Sits inside the query card, which draws the edge.
+                          className="resize-y rounded-none border-0 font-mono shadow-none focus-visible:ring-0"
                           rows={3}
                           placeholder="SELECT id AS &quot;~id&quot;, src AS &quot;~from&quot;, dst AS &quot;~to&quot;, 'Label' AS &quot;~label&quot; FROM table"
                           value={eq.sql}

@@ -4,6 +4,7 @@ import { Network, PanelLeftClose, PanelLeftOpen, ChevronDown, ChevronRight, Circ
 import { clsx } from "clsx";
 import { projectApi, projection, type Project, type Projection } from "../api";
 import { useConfirm } from "./confirm";
+import { IconButton } from "./ui";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import {
   DropdownMenu,
@@ -128,15 +129,15 @@ export function AppSidebar() {
           <Network className="h-5 w-5 text-sidebar-primary" />
           <span className="text-sm font-semibold">nx-neptune</span>
         </NavLink>
-        <button
+        <IconButton
           onClick={toggleSidebar}
-          className="rounded p-1 text-sidebar-foreground/70 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
+          className="size-6 text-sidebar-foreground/70 aria-expanded:bg-transparent hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
           aria-label={open ? "Collapse sidebar" : "Expand sidebar"}
           aria-expanded={open}
           title={open ? "Collapse sidebar" : "Expand sidebar"}
         >
-          {open ? <PanelLeftClose className="h-4 w-4" /> : <PanelLeftOpen className="h-4 w-4" />}
-        </button>
+          {open ? <PanelLeftClose /> : <PanelLeftOpen />}
+        </IconButton>
       </SidebarHeader>
 
       <SidebarContent>
