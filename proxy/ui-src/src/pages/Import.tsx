@@ -1,7 +1,7 @@
 import { useEffect, useState, useCallback, useRef } from "react";
 import { useSearchParams } from "react-router";
 import { metadata, projection, projectApi, type Projection, type ProjectionStatus, type Project, type NodeQueryInput, type EdgeQueryInput } from "../api";
-import { Button, Select, ProgressBar, Card, RefreshButton, ErrorAlert, Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../components/ui";
+import { SearchSelect, Button, Select, ProgressBar, Card, RefreshButton, ErrorAlert, Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../components/ui";
 import { executeBlockedReason, previewBlockedReason } from "../util/blocked";
 import { Play, CheckCircle, Eye, Wand2, ChevronRight, Plus, Trash2, AlertTriangle, Info } from "lucide-react";
 
@@ -585,24 +585,33 @@ export function Import() {
                 {catalogs.map((c) => <option key={c.name} value={c.name}>{c.name}</option>)}
               </Select>
             </label>
-            <label className="space-y-1">
-              <span className="text-sm font-medium text-gray-700">Database</span>
-              <Select value={database} onChange={(e) => setDatabase(e.target.value)} disabled={dbLoading} aria-invalid={!!dbError} aria-describedby="database-error">
-                <option value="">{dbLoading ? "Loading..." : "Select database..."}</option>
-                {databases.map((db) => <option key={db} value={db}>{db}</option>)}
-              </Select>
+            <div className="space-y-1">
+              <span className="block text-sm font-medium text-gray-700">Database</span>
+              <SearchSelect
+                aria-label="Database"
+                value={database}
+                onValueChange={setDatabase}
+                items={databases}
+                placeholder={dbLoading ? "Loading..." : "Select database..."}
+                disabled={dbLoading}
+                aria-invalid={!!dbError}
+                aria-describedby="database-error"
+              />
               <span id="database-error" className="text-xs text-red-600" aria-live="polite">{dbError}</span>
-            </label>
+            </div>
           </div>
 
           <div className="grid grid-cols-3 gap-4">
-            <label className="space-y-1">
-              <span className="text-sm font-medium text-gray-700">S3 Staging Bucket</span>
-              <Select value={bucket} onChange={(e) => setBucket(e.target.value)}>
-                <option value="">Select bucket...</option>
-                {buckets.map((b) => <option key={b} value={`s3://${b}/`}>s3://{b}/</option>)}
-              </Select>
-            </label>
+            <div className="space-y-1">
+              <span className="block text-sm font-medium text-gray-700">S3 Staging Bucket</span>
+              <SearchSelect
+                aria-label="S3 Staging Bucket"
+                value={bucket}
+                onValueChange={setBucket}
+                items={buckets.map((b) => `s3://${b}/`)}
+                placeholder="Select bucket..."
+              />
+            </div>
             <label className="space-y-1">
               <span className="flex items-center gap-1 text-sm font-medium text-gray-700">
                 Memory (NCU)

@@ -27,8 +27,24 @@ export const test = base.extend<Fixtures>({
 
 export { expect };
 
+/**
+ * Pick `option` in a searchable select (a combobox, e.g. Database or S3 Staging
+ * Bucket). It is not a native <select>, so selectOption() does not apply: open
+ * it, then click the option. Waits for the option, so it also waits for the list
+ * to load.
+ */
+export async function pickOption(page: Page, label: string, option: string) {
+  await page.getByRole("combobox", { name: label }).click();
+  await page.getByRole("option", { name: option, exact: true }).click();
+}
+
 /** Wait until the Import form has loaded its metadata (databases and buckets). */
 export async function importFormReady(page: Page) {
-  await expect(page.getByRole("option", { name: "finance" })).toBeAttached();
-  await expect(page.getByRole("option", { name: "s3://e2e-staging/" })).toBeAttached();
+  // The searchable selects render their options only while open, so open each
+  // one, wait for an option from the mock API, and close it again.
+  for (const [label, option] of [["Database", "finance"], ["S3 Staging Bucket", "s3://e2e-staging/"]]) {
+    await page.getByRole("combobox", { name: label }).click();
+    await expect(page.getByRole("option", { name: option, exact: true })).toBeVisible();
+    await page.keyboard.press("Escape");
+  }
 }
