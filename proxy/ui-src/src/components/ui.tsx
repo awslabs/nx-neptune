@@ -14,6 +14,7 @@ import {
 import { Combobox as ComboboxPrimitive } from "@base-ui/react";
 import { XIcon } from "lucide-react";
 import { InputGroupAddon, InputGroupButton } from "@/components/ui/input-group";
+import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Progress } from "@/components/ui/progress";
 import {
@@ -60,6 +61,11 @@ export function Select({ className, ...props }: Omit<ComponentProps<"select">, "
 // The most options a SearchSelect draws at once. An account can have thousands
 // of buckets; typing narrows the list, so only the first matches are drawn.
 const SEARCH_SELECT_LIMIT = 100;
+// shadcn's Input at the size the pages were laid out for (the height of the
+// selects next to it, with their rounded edge and shadow).
+export function TextInput({ className, ...props }: ComponentProps<"input">) {
+  return <Input className={cn("h-[38px] rounded-md bg-background px-3 py-2 shadow-sm md:text-sm", className)} {...props} />;
+}
 
 // A select you can type into to filter, for long lists (databases, buckets).
 // `value` is the page's own state: "" shows the placeholder, so a form reset

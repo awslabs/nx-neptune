@@ -1,26 +1,19 @@
-import { useState, useRef, useEffect } from "react";
+import { useState, useRef } from "react";
 import { useNavigate } from "react-router";
 import { projectApi } from "../api";
-import { Card, Button } from "../components/ui";
+import { Card, Button, TextInput } from "../components/ui";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 
 export function Projects() {
   const [name, setName] = useState("");
   const [importStatus, setImportStatus] = useState<string | null>(null);
-  const [importDropdownOpen, setImportDropdownOpen] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const importDropdownRef = useRef<HTMLDivElement>(null);
   const navigate = useNavigate();
-
-  // Close dropdown on click outside
-  useEffect(() => {
-    function handleClick(e: MouseEvent) {
-      if (importDropdownRef.current && !importDropdownRef.current.contains(e.target as Node)) {
-        setImportDropdownOpen(false);
-      }
-    }
-    document.addEventListener("mousedown", handleClick);
-    return () => document.removeEventListener("mousedown", handleClick);
-  }, []);
 
   async function handleCreate() {
     if (!name.trim()) return;
@@ -51,37 +44,29 @@ export function Projects() {
   return (
     <div className="mx-auto max-w-2xl space-y-6">
       <h1 className="text-lg font-semibold">Projects</h1>
-      <p className="text-sm text-gray-600">
+      <p className="text-sm text-muted-foreground">
         A project is a logical group for your projections. Create a project here, then select it on the Import page to associate projections with it.
       </p>
 
       <Card>
         <h2 className="mb-3 text-sm font-medium">Create Project</h2>
         <div className="flex gap-2">
-          <input
-            className="flex-1 rounded-md border border-gray-300 px-3 py-2 text-sm shadow-sm focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
+          <TextInput
+            className="flex-1"
             placeholder="Project name"
             value={name}
             onChange={(e) => setName(e.target.value)}
             onKeyDown={(e) => e.key === "Enter" && handleCreate()}
           />
           <Button onClick={handleCreate} disabled={!name.trim()}>Create</Button>
-          <div className="relative" ref={importDropdownRef}>
-            <Button onClick={() => setImportDropdownOpen(!importDropdownOpen)}>Import</Button>
-            {importDropdownOpen && (
-              <div className="absolute right-0 z-10 mt-1 w-36 rounded-md border border-gray-200 bg-white py-1 shadow-lg">
-                <button
-                  className="block w-full px-3 py-1.5 text-left text-sm text-gray-700 hover:bg-gray-100"
-                  onClick={() => {
-                    setImportDropdownOpen(false);
-                    fileInputRef.current?.click();
-                  }}
-                >
-                  Upload file
-                </button>
-              </div>
-            )}
-          </div>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button>Import</Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              <DropdownMenuItem onSelect={() => fileInputRef.current?.click()}>Upload file</DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
           <input
             ref={fileInputRef}
             type="file"
@@ -92,7 +77,7 @@ export function Projects() {
           />
         </div>
         {importStatus && (
-          <p className="mt-2 text-sm text-gray-600">{importStatus}</p>
+          <p className="mt-2 text-sm text-muted-foreground">{importStatus}</p>
         )}
       </Card>
     </div>
