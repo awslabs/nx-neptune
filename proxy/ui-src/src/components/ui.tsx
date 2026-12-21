@@ -3,6 +3,15 @@ import { RefreshCw, Copy } from "lucide-react";
 import { Button as ShadcnButton } from "@/components/ui/button";
 import { Alert } from "@/components/ui/alert";
 import { Card as ShadcnCard } from "@/components/ui/card";
+import {
+  Combobox,
+  ComboboxContent,
+  ComboboxEmpty,
+  ComboboxInput,
+  ComboboxItem,
+  ComboboxList,
+} from "@/components/ui/combobox";
+import { NativeSelect } from "@/components/ui/native-select";
 import { Progress } from "@/components/ui/progress";
 import {
   Table as ShadcnTable,
@@ -27,16 +36,74 @@ export function Button({
   return <ShadcnButton variant={buttonVariant[variant]} size="lg" {...props} />;
 }
 
-export function Select({ className, ...props }: ComponentProps<"select">) {
-  // Stays native: the Playwright tests drive it with selectOption().
+// shadcn's NativeSelect: still a real <select>, so the Playwright tests keep
+// driving it with selectOption(). It takes className on the wrapper, so the
+// select's own size and edge are set through [&_select]: to keep the height and
+// look the pages were laid out for.
+export function Select({ className, ...props }: Omit<ComponentProps<"select">, "size">) {
   return (
-    <select
+    <NativeSelect
       className={cn(
-        "w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm shadow-sm focus:border-blue-500 focus:ring-1 focus:ring-blue-500 disabled:bg-gray-100 disabled:text-gray-500",
+        "w-full has-[select:disabled]:opacity-100",
+        "[&_select]:h-auto [&_select]:rounded-md [&_select]:border-gray-300 [&_select]:bg-white [&_select]:py-2 [&_select]:pl-3 [&_select]:shadow-sm",
+        "[&_select:disabled]:bg-gray-100 [&_select:disabled]:text-gray-500",
         className,
       )}
       {...props}
     />
+  );
+}
+
+// A select you can type into to filter, for long lists (databases, buckets).
+// `value` is the page's own state: "" shows the placeholder, so a form reset
+// clears it. Picking the clear (x) button sets it back to "".
+export function SearchSelect({
+  value,
+  onValueChange,
+  items,
+  placeholder,
+  disabled,
+  className,
+  emptyText = "No matches",
+  ...aria
+}: {
+  value: string;
+  onValueChange: (value: string) => void;
+  items: string[];
+  placeholder?: string;
+  disabled?: boolean;
+  className?: string;
+  emptyText?: string;
+  "aria-label"?: string;
+  "aria-invalid"?: boolean;
+  "aria-describedby"?: string;
+}) {
+  return (
+    <Combobox
+      items={items}
+      value={value || null}
+      onValueChange={(next) => onValueChange((next as string | null) ?? "")}
+      disabled={disabled}
+    >
+      <ComboboxInput
+        placeholder={placeholder}
+        disabled={disabled}
+        showClear={!!value && !disabled}
+        // The height and edge the native selects next to it have.
+        className={cn("h-[38px] w-full rounded-md border-gray-300 bg-white shadow-sm", className)}
+        {...aria}
+      />
+      <ComboboxContent>
+        <ComboboxEmpty>{emptyText}</ComboboxEmpty>
+        <ComboboxList>
+          {(item: string) => (
+            <ComboboxItem key={item} value={item}>
+              {item}
+            </ComboboxItem>
+          )}
+        </ComboboxList>
+      </ComboboxContent>
+    </Combobox>
   );
 }
 

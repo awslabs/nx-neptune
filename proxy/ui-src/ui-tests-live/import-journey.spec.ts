@@ -33,8 +33,11 @@ async function importJourney(page: Page, cfg: ImportConfig, opts: { memory: numb
   await expect(page.getByRole("heading", { name: "Import" })).toBeVisible();
 
   if (cfg.catalog !== "AwsDataCatalog") await page.getByLabel("Catalog").selectOption(cfg.catalog);
-  await page.getByLabel("Database").selectOption({ label: cfg.database });
-  await page.getByLabel("S3 Staging Bucket").selectOption(`s3://${cfg.bucket}/`);
+  // Database and S3 Staging Bucket are searchable selects (comboboxes): open, then pick.
+  await page.getByRole("combobox", { name: "Database" }).click();
+  await page.getByRole("option", { name: cfg.database, exact: true }).click();
+  await page.getByRole("combobox", { name: "S3 Staging Bucket" }).click();
+  await page.getByRole("option", { name: `s3://${cfg.bucket}/`, exact: true }).click();
   await page.getByLabel(/Memory/).selectOption(String(opts.memory));
   await page.getByPlaceholder("my-graph").fill(opts.graphName);
 

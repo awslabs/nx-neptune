@@ -246,6 +246,33 @@ describe("Import vector dimension", () => {
     }
   });
 
+  it("clears Database and S3 Staging Bucket when the form is reset for a new import", async () => {
+    // Both are searchable selects (comboboxes) that show the page's own state,
+    // so a reset must take them back to their placeholders, not keep the old pick.
+    loadProjection({ database: "db", s3_staging_bucket: "s3://bucket/" });
+    const initial = SEARCH_PARAMS;
+    try {
+      const { rerender } = await renderImport();
+      const database = () => screen.getByRole("combobox", { name: "Database" });
+      const bucket = () => screen.getByRole("combobox", { name: "S3 Staging Bucket" });
+      await waitFor(() => expect(database()).toHaveValue("db"));
+      await waitFor(() => expect(bucket()).toHaveValue("s3://bucket/"));
+
+      // Start a new import: a project, no projection.
+      SEARCH_PARAMS = [new URLSearchParams("?project=proj-1"), () => {}];
+      const { Import } = await import("./Import");
+      rerender(<Import />);
+      await settleRequests();
+
+      await waitFor(() => expect(database()).toHaveValue(""));
+      expect(database()).toHaveAttribute("placeholder", "Select database...");
+      expect(bucket()).toHaveValue("");
+      expect(bucket()).toHaveAttribute("placeholder", "Select bucket...");
+    } finally {
+      SEARCH_PARAMS = initial;
+    }
+  });
+
   it("is empty and editable when the projection has no vector dimension", async () => {
     await renderImport();
 
