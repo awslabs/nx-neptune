@@ -14,11 +14,8 @@ from nx_neptune_proxy.services.project_store import store
 from nx_neptune_proxy.services.projection_service import projection_service
 from nx_neptune_proxy.services.projection_store import (
     IN_FLIGHT_STATUSES,
-    STATUS_EXECUTING,
-    STATUS_IMPORTING,
+    RUNNING_STATUSES,
 )
-
-_RUNNING = frozenset({STATUS_IMPORTING, STATUS_EXECUTING})
 
 router = APIRouter(prefix="/api/v0/project", tags=["project"])
 
@@ -93,7 +90,7 @@ def delete_project_endpoint(
         raise HTTPException(status_code=409, detail="Already deleting")
 
     projections = projection_service.list_by_project(project_id)
-    if not force and any(pr.status in _RUNNING for pr in projections):
+    if not force and any(pr.status in RUNNING_STATUSES for pr in projections):
         raise HTTPException(
             status_code=409,
             detail="A projection is importing or executing; wait or use force",

@@ -141,7 +141,7 @@ async def test_failed_graph_deletion_does_not_stop_sibling_cleanup(failure):
 # --- J2: unforced delete takes over a child that is already `deleting` ---
 #
 # DOCUMENTING PIN, not a bug fix. `delete_project` claims with
-# refuse = frozenset() if force else _RUNNING, so `deleting` is not refused on
+# refuse = frozenset() if force else RUNNING_STATUSES, so `deleting` is not refused on
 # an unforced call. Refusing it would break the startup-resume retry (design
 # D14), which re-runs this job for rows left `deleting`. The consequence is
 # pinned here against the real job: a second delete_graph is issued on the

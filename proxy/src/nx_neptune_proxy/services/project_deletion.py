@@ -13,16 +13,14 @@ from nx_neptune.clients.client_factory import ClientFactory
 from nx_neptune_proxy.services.project_store import store as project_store
 from nx_neptune_proxy.services.projection_service import projection_service
 from nx_neptune_proxy.services.projection_store import (
+    RUNNING_STATUSES,
     STATUS_DELETING,
-    STATUS_EXECUTING,
-    STATUS_IMPORTING,
 )
 
 logger = logging.getLogger(__name__)
 
 POLL_INTERVAL = 10
 TIMEOUT = 600  # 10 min max wait per graph
-_RUNNING = frozenset({STATUS_IMPORTING, STATUS_EXECUTING})
 
 
 async def delete_project(project_id: str, force: bool = False) -> None:
@@ -33,7 +31,7 @@ async def delete_project(project_id: str, force: bool = False) -> None:
     Rows are removed only through the guarded ``purge``.
     """
     projections = projection_service.list_by_project(project_id)
-    refuse = frozenset() if force else _RUNNING
+    refuse = frozenset() if force else RUNNING_STATUSES
 
     claimed = []
     retained_busy = False
@@ -50,9 +48,7 @@ async def delete_project(project_id: str, force: bool = False) -> None:
     )
     failed_ids = set()
     for p, result in zip(with_graph, results):
-        # BaseException, not Exception: gather(return_exceptions=True) can hand
-        # back a CancelledError, which must count as a failed deletion so the
-        # graph reference is kept.
+        # BaseException: gather() can return CancelledError, which is also a failure.
         if isinstance(result, BaseException):
             logger.warning(
                 f"Failed to delete graph {p.graph_id} for projection {p.id}: {result}"
