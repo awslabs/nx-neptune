@@ -29,6 +29,8 @@ from ..instance_management import (
     delete_na_instance,
     export_csv_to_s3,
     import_csv_from_s3,
+    reset_graph,
+    stop_na_instance,
 )
 from ..na_graph import NeptuneGraph, get_config, set_config_graph_id
 
@@ -197,11 +199,22 @@ async def _execute_failure_teardown(
       ``graph_id`` is never deleted because an algorithm raised, and neither is
       a concurrent call's graph.
 
-    ``neptune_config`` is read for ``destroy_instance`` only, which is a setting
+    ``stop_instance`` is the exception to that narrowing: stopping is reversible
+    and halts the bill, so it runs for a created graph even on failure, where
+    destroying does not unless asked for. ``reset_graph`` never runs here, since
+    it discards data.
+
+    ``neptune_config`` is read for the chosen action only, which is a setting
     rather than an identity, so the global is the right source for it.
     """
     if created_graph_id is None:
         return
+
+    if neptune_config.stop_instance:
+        logger.debug(f"Stop instance created by this call: {created_graph_id}")
+        await stop_na_instance(created_graph_id)
+        return
+
     if not neptune_config.destroy_instance:
         # Named, not silently dropped: this call created the graph and the call
         # failed, so nothing else is going to mention it again.
@@ -367,8 +380,12 @@ async def _execute_teardown_routines_on_graph(
             raise Exception("Not implemented yet (workflow: save_snapshot)")
 
         if neptune_config.reset_graph:
-            logger.debug("Reset graph")
-            raise Exception("Not implemented yet (workflow: reset_graph)")
+            logger.debug(f"Reset graph {neptune_config.graph_id}")
+            await reset_graph(neptune_config.graph_id)
+
+        if neptune_config.stop_instance:
+            logger.debug(f"Stop instance {neptune_config.graph_id}")
+            await stop_na_instance(neptune_config.graph_id)
 
         if neptune_config.destroy_instance:
             logger.debug(f"Destroy instance {neptune_config.graph_id}")

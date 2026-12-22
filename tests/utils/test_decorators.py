@@ -32,6 +32,25 @@ from nx_neptune.clients import Edge, Node
 from nx_plugin import NeptuneConfig
 
 
+def _teardown_config(
+    graph_id="test-graph-id",
+    export_s3_bucket=None,
+    save_snapshot=False,
+    destroy_instance=False,
+    stop_instance=False,
+    reset_graph=False,
+):
+    """Mock NeptuneConfig with every teardown flag set explicitly."""
+    cfg = MagicMock(spec=NeptuneConfig)
+    cfg.graph_id = graph_id
+    cfg.export_s3_bucket = export_s3_bucket
+    cfg.save_snapshot = save_snapshot
+    cfg.destroy_instance = destroy_instance
+    cfg.stop_instance = stop_instance
+    cfg.reset_graph = reset_graph
+    return cfg
+
+
 class TestConfigureIfNxActive:
     """Tests for the configure_if_nx_active decorator"""
 
@@ -64,8 +83,16 @@ class TestConfigureIfNxActive:
     @patch("nx_neptune.utils.decorators.NeptuneGraph")
     @patch("nx_neptune.utils.decorators.asyncio.run")
     @patch("nx_neptune.utils.decorators.asyncio.get_running_loop")
-    @patch("nx_neptune.utils.decorators._execute_teardown_routines_on_graph")
-    @patch("nx_neptune.utils.decorators._execute_setup_routines_on_graph")
+    # MagicMock (not the auto AsyncMock): asyncio.run is mocked, so the coroutine
+    # would otherwise never be awaited.
+    @patch(
+        "nx_neptune.utils.decorators._execute_teardown_routines_on_graph",
+        new_callable=MagicMock,
+    )
+    @patch(
+        "nx_neptune.utils.decorators._execute_setup_routines_on_graph",
+        new_callable=MagicMock,
+    )
     @patch("nx_neptune.utils.decorators._sync_data_to_neptune")
     def test_with_existing_graph_id(
         self,
@@ -134,8 +161,14 @@ class TestConfigureIfNxActive:
     @patch("nx_neptune.utils.decorators.NeptuneGraph")
     @patch("nx_neptune.utils.decorators.asyncio.run")
     @patch("nx_neptune.utils.decorators.asyncio.get_running_loop")
-    @patch("nx_neptune.utils.decorators._execute_teardown_routines_on_graph")
-    @patch("nx_neptune.utils.decorators._execute_setup_new_graph")
+    @patch(
+        "nx_neptune.utils.decorators._execute_teardown_routines_on_graph",
+        new_callable=MagicMock,
+    )
+    @patch(
+        "nx_neptune.utils.decorators._execute_setup_new_graph",
+        new_callable=MagicMock,
+    )
     @patch("nx_neptune.utils.decorators._sync_data_to_neptune")
     def test_with_create_new_instance(
         self,
@@ -215,12 +248,20 @@ class TestConfigureIfNxActive:
     @patch("nx_neptune.utils.decorators.NeptuneGraph")
     @patch("nx_neptune.utils.decorators.asyncio.get_running_loop")
     @patch("nx_neptune.utils.decorators.concurrent.futures.ThreadPoolExecutor")
-    @patch("nx_neptune.utils.decorators._execute_setup_routines_on_graph")
+    @patch(
+        "nx_neptune.utils.decorators._execute_teardown_routines_on_graph",
+        new_callable=MagicMock,
+    )
+    @patch(
+        "nx_neptune.utils.decorators._execute_setup_routines_on_graph",
+        new_callable=MagicMock,
+    )
     @patch("nx_neptune.utils.decorators._sync_data_to_neptune")
     def test_with_running_event_loop(
         self,
         mock_sync_data,
         mock_execute_setup_routines_on_graph,
+        mock_execute_teardown_routines_on_graph,
         mock_thread_pool,
         mock_get_running_loop,
         mock_neptune_graph,
@@ -555,7 +596,9 @@ class TestExecuteTeardownRoutinesOnGraph:
         mock_config.export_s3_bucket = "test-bucket"
         mock_config.save_snapshot = False
         mock_config.reset_graph = False
+        mock_config.stop_instance = False
         mock_config.destroy_instance = False
+        mock_config.stop_instance = False
 
         # Setup mock NeptuneGraph
         mock_na_graph = MagicMock(spec=NeptuneGraph)
@@ -586,7 +629,9 @@ class TestExecuteTeardownRoutinesOnGraph:
         mock_config.export_s3_bucket = None
         mock_config.save_snapshot = True
         mock_config.reset_graph = False
+        mock_config.stop_instance = False
         mock_config.destroy_instance = False
+        mock_config.stop_instance = False
 
         # Setup mock NeptuneGraph
         mock_na_graph = MagicMock(spec=NeptuneGraph)
@@ -599,23 +644,199 @@ class TestExecuteTeardownRoutinesOnGraph:
 
     @pytest.mark.asyncio
     async def test_with_reset_graph(self):
-        """Test with reset_graph set"""
-        # Setup mock config
-        mock_config = MagicMock(spec=NeptuneConfig)
-        mock_config.graph_id = "test-graph-id"
-        mock_config.export_s3_bucket = None
-        mock_config.save_snapshot = False
-        mock_config.reset_graph = True
-        mock_config.destroy_instance = False
-
-        # Setup mock NeptuneGraph
+        """Reset resets the graph once, keeps graph_id and does not raise NotImplemented"""
+        mock_config = _teardown_config(reset_graph=True)
         mock_na_graph = MagicMock(spec=NeptuneGraph)
 
-        # Call the function and expect exception
-        with pytest.raises(
-            Exception, match="Not implemented yet \\(workflow: reset_graph\\)"
+        with (
+            patch(
+                "nx_neptune.utils.decorators.reset_graph",
+                new_callable=AsyncMock,
+                create=True,
+            ) as mock_reset,
+            patch(
+                "nx_neptune.utils.decorators.stop_na_instance",
+                new_callable=AsyncMock,
+                create=True,
+            ) as mock_stop,
+            patch(
+                "nx_neptune.utils.decorators.delete_na_instance", new_callable=AsyncMock
+            ) as mock_delete,
+            patch("nx_neptune.utils.decorators.set_config_graph_id") as mock_set_config,
+        ):
+            result = await _execute_teardown_routines_on_graph(
+                mock_na_graph, mock_config
+            )
+
+        mock_reset.assert_awaited_once()
+        assert mock_reset.await_args.args[0] == "test-graph-id"
+        mock_stop.assert_not_called()
+        mock_delete.assert_not_called()
+        mock_set_config.assert_not_called()
+        assert result == mock_config
+        assert result.graph_id == "test-graph-id"
+
+    @pytest.mark.asyncio
+    async def test_with_stop_instance(self):
+        """Stop stops the instance once with graph_id and keeps graph_id"""
+        mock_config = _teardown_config(stop_instance=True)
+        mock_na_graph = MagicMock(spec=NeptuneGraph)
+
+        with (
+            patch(
+                "nx_neptune.utils.decorators.stop_na_instance",
+                new_callable=AsyncMock,
+                create=True,
+            ) as mock_stop,
+            patch(
+                "nx_neptune.utils.decorators.reset_graph",
+                new_callable=AsyncMock,
+                create=True,
+            ) as mock_reset,
+            patch(
+                "nx_neptune.utils.decorators.delete_na_instance", new_callable=AsyncMock
+            ) as mock_delete,
+            patch("nx_neptune.utils.decorators.set_config_graph_id") as mock_set_config,
+        ):
+            result = await _execute_teardown_routines_on_graph(
+                mock_na_graph, mock_config
+            )
+
+        mock_stop.assert_awaited_once()
+        assert mock_stop.await_args.args[0] == "test-graph-id"
+        mock_reset.assert_not_called()
+        mock_delete.assert_not_called()
+        mock_set_config.assert_not_called()
+        assert result == mock_config
+        assert result.graph_id == "test-graph-id"
+
+    @pytest.mark.asyncio
+    async def test_destroy_does_not_stop_or_reset(self):
+        """Destroy (legacy) only deletes, and clears the graph_id"""
+        mock_config = _teardown_config(destroy_instance=True)
+        mock_na_graph = MagicMock(spec=NeptuneGraph)
+
+        with (
+            patch(
+                "nx_neptune.utils.decorators.stop_na_instance",
+                new_callable=AsyncMock,
+                create=True,
+            ) as mock_stop,
+            patch(
+                "nx_neptune.utils.decorators.reset_graph",
+                new_callable=AsyncMock,
+                create=True,
+            ) as mock_reset,
+            patch(
+                "nx_neptune.utils.decorators.delete_na_instance", new_callable=AsyncMock
+            ) as mock_delete,
+            patch("nx_neptune.utils.decorators.set_config_graph_id") as mock_set_config,
         ):
             await _execute_teardown_routines_on_graph(mock_na_graph, mock_config)
+
+        mock_delete.assert_awaited_once_with("test-graph-id")
+        mock_set_config.assert_called_once_with(None)
+        mock_stop.assert_not_called()
+        mock_reset.assert_not_called()
+
+    @pytest.mark.asyncio
+    async def test_default_makes_no_lifecycle_call(self):
+        """With no completion action nothing is stopped, reset or deleted and graph_id is unchanged"""
+        mock_config = _teardown_config()
+        mock_na_graph = MagicMock(spec=NeptuneGraph)
+
+        with (
+            patch(
+                "nx_neptune.utils.decorators.stop_na_instance",
+                new_callable=AsyncMock,
+                create=True,
+            ) as mock_stop,
+            patch(
+                "nx_neptune.utils.decorators.reset_graph",
+                new_callable=AsyncMock,
+                create=True,
+            ) as mock_reset,
+            patch(
+                "nx_neptune.utils.decorators.delete_na_instance", new_callable=AsyncMock
+            ) as mock_delete,
+            patch("nx_neptune.utils.decorators.set_config_graph_id") as mock_set_config,
+        ):
+            result = await _execute_teardown_routines_on_graph(
+                mock_na_graph, mock_config
+            )
+
+        mock_stop.assert_not_called()
+        mock_reset.assert_not_called()
+        mock_delete.assert_not_called()
+        mock_set_config.assert_not_called()
+        assert result.graph_id == "test-graph-id"
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        "action", ["destroy_instance", "stop_instance", "reset_graph"]
+    )
+    async def test_export_finishes_before_completion_action(self, action):
+        """The S3 export has completed before destroy, stop or reset is invoked"""
+        mock_config = _teardown_config(export_s3_bucket="test-bucket", **{action: True})
+        mock_na_graph = MagicMock(spec=NeptuneGraph)
+        events = []
+
+        async def fake_export(*a, **k):
+            events.append("export_start")
+            await asyncio.sleep(0)
+            events.append("export_end")
+
+        def action_recorder(name):
+            async def _record(*a, **k):
+                events.append(name)
+
+            return _record
+
+        with (
+            patch(
+                "nx_neptune.utils.decorators.export_csv_to_s3", side_effect=fake_export
+            ),
+            patch(
+                "nx_neptune.utils.decorators.stop_na_instance",
+                side_effect=action_recorder("stop_instance"),
+                create=True,
+            ),
+            patch(
+                "nx_neptune.utils.decorators.reset_graph",
+                side_effect=action_recorder("reset_graph"),
+                create=True,
+            ),
+            patch(
+                "nx_neptune.utils.decorators.delete_na_instance",
+                side_effect=action_recorder("destroy_instance"),
+            ),
+            patch("nx_neptune.utils.decorators.set_config_graph_id"),
+        ):
+            await _execute_teardown_routines_on_graph(mock_na_graph, mock_config)
+
+        assert events == ["export_start", "export_end", action]
+
+    @pytest.mark.asyncio
+    async def test_stop_failure_propagates_without_deleting(self):
+        """If stop fails its error propagates and the instance is not deleted"""
+        mock_config = _teardown_config(stop_instance=True)
+        mock_na_graph = MagicMock(spec=NeptuneGraph)
+
+        with (
+            patch(
+                "nx_neptune.utils.decorators.stop_na_instance",
+                new_callable=AsyncMock,
+                side_effect=RuntimeError("stop failed"),
+                create=True,
+            ),
+            patch(
+                "nx_neptune.utils.decorators.delete_na_instance", new_callable=AsyncMock
+            ) as mock_delete,
+        ):
+            with pytest.raises(RuntimeError, match="stop failed"):
+                await _execute_teardown_routines_on_graph(mock_na_graph, mock_config)
+
+        mock_delete.assert_not_called()
 
     @pytest.mark.asyncio
     async def test_with_destroy_instance(self):
@@ -626,7 +847,9 @@ class TestExecuteTeardownRoutinesOnGraph:
         mock_config.export_s3_bucket = None
         mock_config.save_snapshot = False
         mock_config.reset_graph = False
+        mock_config.stop_instance = False
         mock_config.destroy_instance = True
+        mock_config.stop_instance = False
 
         # Setup mock NeptuneGraph
         mock_na_graph = MagicMock(spec=NeptuneGraph)
@@ -686,7 +909,9 @@ class TestExecuteTeardownRoutinesOnGraph:
         mock_config.export_s3_bucket = None
         mock_config.save_snapshot = False
         mock_config.reset_graph = False
+        mock_config.stop_instance = False
         mock_config.destroy_instance = False
+        mock_config.stop_instance = False
 
         # Setup mock NeptuneGraph
         mock_na_graph = MagicMock(spec=NeptuneGraph)
@@ -712,7 +937,12 @@ class TestTeardownAfterAFailedAlgorithmCall:
         monkeypatch.delenv("NX_ALGORITHM_TEST", raising=False)
 
     @staticmethod
-    def _config(destroy_instance=True, create_new_instance=True, graph_id=None):
+    def _config(
+        destroy_instance=True,
+        create_new_instance=True,
+        graph_id=None,
+        stop_instance=False,
+    ):
         config = MagicMock(spec=NeptuneConfig)
         config.graph_id = graph_id
         config.create_new_instance = create_new_instance
@@ -721,6 +951,7 @@ class TestTeardownAfterAFailedAlgorithmCall:
         config.import_s3_bucket = None
         config.save_snapshot = False
         config.reset_graph = False
+        config.stop_instance = stop_instance
         config.validate_config.return_value = None
         return config
 
@@ -769,6 +1000,69 @@ class TestTeardownAfterAFailedAlgorithmCall:
     def _failing(graph):
         raise ValueError("algorithm boom")
 
+    def test_stop_instance_stops_a_created_graph_when_the_algorithm_raises(self):
+        """`stop_instance` is the one action that still runs on failure.
+
+        Stopping is reversible and halts the bill, so it is safe on the failure
+        path in a way destroying is not. The documented contract is that a
+        failed call still stops, and the graph id survives for a later restart.
+        """
+        config = self._config(destroy_instance=False, stop_instance=True)
+        with (
+            self._patched(config) as (delete, _, set_graph_id),
+            patch("nx_neptune.utils.decorators.stop_na_instance") as stop,
+        ):
+
+            async def _noop(*a, **k):
+                return None
+
+            stop.side_effect = _noop
+            with pytest.raises(ValueError, match="algorithm boom"):
+                configure_if_nx_active()(self._failing)(nx.Graph())
+
+        stop.assert_called_once_with("g-created")
+        # Stopping is not destroying: the graph and its id both survive.
+        delete.assert_not_called()
+        set_graph_id.assert_not_called()
+
+    def test_stop_instance_does_not_stop_a_graph_this_call_did_not_create(self):
+        """Same narrowing as the destroy path: a caller-supplied graph is not
+        touched because an algorithm raised."""
+        config = self._config(
+            destroy_instance=False,
+            stop_instance=True,
+            create_new_instance=False,
+            graph_id="g-theirs",
+        )
+        with (
+            self._patched(config) as (delete, _, _set),
+            patch("nx_neptune.utils.decorators.stop_na_instance") as stop,
+        ):
+            with pytest.raises(ValueError, match="algorithm boom"):
+                configure_if_nx_active()(self._failing)(nx.Graph())
+
+        stop.assert_not_called()
+        delete.assert_not_called()
+
+    def test_stop_instance_takes_precedence_over_destroy_on_the_failure_path(self):
+        """Config validation rejects both being set, but the guard is pinned
+        here too: if one ever slips through, the reversible action wins."""
+        config = self._config(destroy_instance=True, stop_instance=True)
+        with (
+            self._patched(config) as (delete, _, _set),
+            patch("nx_neptune.utils.decorators.stop_na_instance") as stop,
+        ):
+
+            async def _noop(*a, **k):
+                return None
+
+            stop.side_effect = _noop
+            with pytest.raises(ValueError, match="algorithm boom"):
+                configure_if_nx_active()(self._failing)(nx.Graph())
+
+        stop.assert_called_once_with("g-created")
+        delete.assert_not_called()
+
     def test_a_created_instance_is_destroyed_when_the_algorithm_raises(self):
         """The cost leak this fixes: the instance used to be left running."""
         with self._patched(self._config()) as (delete, _, set_graph_id):
@@ -781,8 +1075,8 @@ class TestTeardownAfterAFailedAlgorithmCall:
     def test_destroy_instance_false_keeps_a_created_instance(self):
         """`destroy_instance=False` is an explicit "keep it" and must be honoured.
 
-        Pins the guard: narrowed to `if not created_here`, a failed call would
-        delete an instance the user configured to keep.
+        Pins the guard: without it, a failed call would delete an instance the
+        user configured to keep.
         """
         with self._patched(self._config(destroy_instance=False)) as (
             delete,
@@ -989,6 +1283,7 @@ class TestTeardownAfterASetupOrSyncFailure:
         config.skip_graph_reset = True
         config.save_snapshot = save_snapshot
         config.reset_graph = False
+        config.stop_instance = False
         config.validate_config.return_value = None
         return config
 
@@ -1273,6 +1568,7 @@ class TestTeardownInARunningEventLoop:
         config.import_s3_bucket = None
         config.save_snapshot = False
         config.reset_graph = False
+        config.stop_instance = False
         config.validate_config.return_value = None
         return config
 
