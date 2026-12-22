@@ -914,7 +914,9 @@ async def test_graph_only_endpoint_preserves_node_edge(client):
         json={"graph_queries": [{"cypher": "MATCH (n) RETURN count(n)"}]},
     )
     assert graph_resp.status_code == 200
-    assert graph_resp.json()["graph_queries"][0]["cypher"] == "MATCH (n) RETURN count(n)"
+    assert (
+        graph_resp.json()["graph_queries"][0]["cypher"] == "MATCH (n) RETURN count(n)"
+    )
 
     get_resp = await client.get(f"/api/v0/projection/{pid}/queries")
     data = get_resp.json()

@@ -129,6 +129,9 @@ class FieldProposal(BaseModel):
 # --- Navigation (jump buttons) --------------------------------------------
 
 
+JumpKind = Literal["new-import", "new-project", "open-projections"]
+
+
 class JumpAction(BaseModel):
     """A cross-page navigation the client executes via ``runJump``.
 
@@ -136,7 +139,7 @@ class JumpAction(BaseModel):
     ``new-project`` ignores it.
     """
 
-    kind: Literal["new-import", "new-project", "open-projections"]
+    kind: JumpKind
     label: str
     project_id: Optional[str] = None
 
@@ -147,11 +150,11 @@ class JumpAction(BaseModel):
 class ChatAction(BaseModel):
     """A page/graph action the client executes via ``runChatAction``.
 
-    ``action_key``/``enabled`` apply to ``page-action``; ``graph_id``/
-    ``graph_action`` apply to ``graph-action``; ``query`` applies to
-    ``run-query`` (an openCypher statement the client runs against the page's
-    graph). Constrained to keys/targets present in the request's page context
-   .
+     ``action_key``/``enabled`` apply to ``page-action``; ``graph_id``/
+     ``graph_action`` apply to ``graph-action``; ``query`` applies to
+     ``run-query`` (an openCypher statement the client runs against the page's
+     graph). Constrained to keys/targets present in the request's page context
+    .
     """
 
     kind: Literal["page-action", "graph-action", "run-query"]

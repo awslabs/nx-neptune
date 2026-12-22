@@ -35,9 +35,7 @@ async def test_message_returns_assembled_reply(client):
     sup = MagicMock()
     sup.handle_message.return_value = reply
 
-    with patch.object(
-        assistant_router, "_get_supervisor", return_value=sup
-    ) as get_sup:
+    with patch.object(assistant_router, "_get_supervisor", return_value=sup) as get_sup:
         async with client as c:
             resp = await c.post(
                 "/api/v0/assistant/message",
@@ -71,9 +69,7 @@ async def test_message_maps_agent_failure_to_502(client):
 
     with patch.object(assistant_router, "_get_supervisor", return_value=sup):
         async with client as c:
-            resp = await c.post(
-                "/api/v0/assistant/message", json={"text": "hi"}
-            )
+            resp = await c.post("/api/v0/assistant/message", json={"text": "hi"})
 
     assert resp.status_code == 502
     assert "bedrock exploded" in resp.json()["message"]

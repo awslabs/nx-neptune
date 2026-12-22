@@ -36,7 +36,7 @@ def make_validation_tools(ctx: TurnContext) -> list:
         syntax, unknown procedure, or bad algorithm parameter)."""
         pc = ctx.page_context
         graph_id = pc.graph_id if pc else None
-        if not graph_id or not pc.graph_available:
+        if pc is None or not graph_id or not pc.graph_available:
             return (
                 "Cannot validate: openCypher validation runs EXPLAIN against "
                 "a live Neptune Analytics graph, so it needs an imported, "
@@ -205,9 +205,7 @@ def make_validation_tools(ctx: TurnContext) -> list:
                 f"(it has {len(queries)} graph query(ies))."
             )
         # Preserve the query's description; only the openCypher text changes.
-        queries[pos] = CypherQuery(
-            cypher=cypher, description=queries[pos].description
-        )
+        queries[pos] = CypherQuery(cypher=cypher, description=queries[pos].description)
 
         # Reflect the fix in the page-context snapshot too, so a follow-up
         # validate_graph_queries call *in this same turn* plans the corrected
@@ -221,4 +219,9 @@ def make_validation_tools(ctx: TurnContext) -> list:
         ctx.merge_proposal(graph_queries=[q.model_dump() for q in queries] or None)
         return f"Updated graph query {index} on the page."
 
-    return [validate_graph_queries, validate_sql_queries, update_sql_queries, update_graph_queries]
+    return [
+        validate_graph_queries,
+        validate_sql_queries,
+        update_sql_queries,
+        update_graph_queries,
+    ]

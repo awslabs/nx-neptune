@@ -124,9 +124,7 @@ def make_import_setup_tools(ctx: TurnContext, sup) -> list:
         pc = ctx.page_context
         node_queries = list(pc.node_queries) if pc else []
         edge_queries = list(pc.edge_queries) if pc else []
-        mapping = SqlMappingResult(
-            node_queries=node_queries, edge_queries=edge_queries
-        )
+        mapping = SqlMappingResult(node_queries=node_queries, edge_queries=edge_queries)
         # Once the graph exists, its live schema is authoritative — read it
         # so the planner grounds on the real labels/edge types/properties
         # rather than the predicted node/edge SQL. Best-effort: a failed
@@ -140,9 +138,7 @@ def make_import_setup_tools(ctx: TurnContext, sup) -> list:
                 logger.warning(
                     "Live graph schema fetch failed for %s: %s", graph_id, exc
                 )
-        plan = sup._query_planner.plan(
-            mapping, request, graph_schema=graph_schema
-        )
+        plan = sup._query_planner.plan(mapping, request, graph_schema=graph_schema)
         # Only the graph_queries change; leaving the other fields None means
         # the client applies just the openCypher without touching the form's
         # catalog/database/SQL.

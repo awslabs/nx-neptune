@@ -19,7 +19,6 @@ from nx_neptune_proxy.assistant.schemas import (
     SqlMappingResult,
 )
 
-
 # --- extract_json ---------------------------------------------------------
 
 

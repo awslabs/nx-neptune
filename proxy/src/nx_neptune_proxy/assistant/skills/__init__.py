@@ -57,7 +57,9 @@ def load_neptune_skill(topic: str) -> str:
     """
     if topic not in _TOPICS:
         allowed = ", ".join(sorted(_TOPICS))
-        return f"Neptune skill reference '{topic}' unavailable (known topics: {allowed})."
+        return (
+            f"Neptune skill reference '{topic}' unavailable (known topics: {allowed})."
+        )
     try:
         return _read_reference(topic)
     except (FileNotFoundError, OSError):

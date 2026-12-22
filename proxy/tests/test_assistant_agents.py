@@ -95,13 +95,17 @@ def test_query_planner_grounds_on_live_schema_when_present():
     )
     # A non-empty live schema is authoritative: it is passed into the prompt and
     # the (empty) SQL mapping is not what grounds the plan.
-    with patch.object(agent, "_execute_agent", return_value='{"graph_queries": []}') as ex:
+    with patch.object(
+        agent, "_execute_agent", return_value='{"graph_queries": []}'
+    ) as ex:
         agent.plan(SqlMappingResult(), "explore", graph_schema=schema)
     model = ex.call_args.kwargs["model"]
     assert "LIVE GRAPH SCHEMA" in model and "Person" in model and "KNOWS" in model
 
     # An empty live schema falls back to the predicted (SQL) model path.
-    with patch.object(agent, "_execute_agent", return_value='{"graph_queries": []}') as ex:
+    with patch.object(
+        agent, "_execute_agent", return_value='{"graph_queries": []}'
+    ) as ex:
         agent.plan(SqlMappingResult(), "explore", graph_schema=GraphSchema())
     assert "PREDICTED MODEL" in ex.call_args.kwargs["model"]
 

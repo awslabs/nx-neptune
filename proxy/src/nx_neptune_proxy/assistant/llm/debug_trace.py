@@ -29,6 +29,7 @@ from typing import Any, Optional
 
 logger = logging.getLogger("nx_neptune_proxy")
 
+
 def debug_enabled() -> bool:
     """True when the assistant logger is emitting DEBUG (finest detail)."""
     return logger.isEnabledFor(logging.DEBUG)
@@ -69,9 +70,7 @@ class DebugCallbackHandler:
 
     def __call__(self, **kwargs: Any) -> None:
         event = kwargs.get("event") or {}
-        tool_use = (
-            event.get("contentBlockStart", {}).get("start", {}).get("toolUse")
-        )
+        tool_use = event.get("contentBlockStart", {}).get("start", {}).get("toolUse")
         if tool_use:
             self._tool_count += 1
             name = tool_use.get("name", "?")
@@ -99,7 +98,9 @@ def make_callback_handler(agent_name: str) -> Optional[DebugCallbackHandler]:
     The handler logs which tools an agent calls at INFO, and adds tool inputs at
     DEBUG. ``None`` preserves the old behavior of suppressing Strands' output.
     """
-    return DebugCallbackHandler(agent_name) if logger.isEnabledFor(logging.INFO) else None
+    return (
+        DebugCallbackHandler(agent_name) if logger.isEnabledFor(logging.INFO) else None
+    )
 
 
 def log_invocation(agent_name: str, prompt: str) -> None:
@@ -136,6 +137,7 @@ def log_history(agent_name: str, history: list[dict]) -> None:
     """Log the full conversation history — DEBUG only (finest level)."""
     if not debug_enabled() or not history:
         return
-    lines = [f'  {t.get("role", "?")}: {_clip(_as_text(t.get("text", "")))}'
-             for t in history]
+    lines = [
+        f'  {t.get("role", "?")}: {_clip(_as_text(t.get("text", "")))}' for t in history
+    ]
     logger.info("[trace] %s conversation history:\n%s", agent_name, "\n".join(lines))

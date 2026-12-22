@@ -176,7 +176,7 @@ def test_validate_sql_queries_runs_checks_when_bucket_and_queries_present():
             database="tpch",
             s3_staging_bucket="s3://staging",
             node_queries=[SqlQuery(sql='SELECT 1 AS "~id"')],
-            edge_queries=[SqlQuery(sql='SELECT 2')],
+            edge_queries=[SqlQuery(sql="SELECT 2")],
         ),
     )
     tools = _tools(sup, ctx)
@@ -211,7 +211,7 @@ def test_update_sql_queries_replaces_target_and_preserves_others():
                 SqlQuery(sql='SELECT 1 AS ~id"', description="customers"),
                 SqlQuery(sql='SELECT 2 AS "~id"', description="orders"),
             ],
-            edge_queries=[SqlQuery(sql='SELECT 3')],
+            edge_queries=[SqlQuery(sql="SELECT 3")],
         ),
     )
     tools = _tools(sup, ctx)
@@ -476,12 +476,15 @@ def test_propose_queries_grounds_on_live_schema_when_graph_exists():
     tools = _tools(sup, ctx)
 
     live = GraphSchema(node_labels=["Person"], edge_labels=["KNOWS"])
-    with patch(
-        "nx_neptune_proxy.assistant.tools.import_setup.fetch_graph_schema",
-        return_value=live,
-    ) as mock_fetch, patch(
-        "nx_neptune_proxy.assistant.tools.validation.validate_opencypher",
-        return_value=(True, None),
+    with (
+        patch(
+            "nx_neptune_proxy.assistant.tools.import_setup.fetch_graph_schema",
+            return_value=live,
+        ) as mock_fetch,
+        patch(
+            "nx_neptune_proxy.assistant.tools.validation.validate_opencypher",
+            return_value=(True, None),
+        ),
     ):
         tools["propose_queries"]("show me the top people")
 
@@ -505,12 +508,15 @@ def test_propose_queries_falls_back_to_sql_when_schema_fetch_fails():
     )
     tools = _tools(sup, ctx)
 
-    with patch(
-        "nx_neptune_proxy.assistant.tools.import_setup.fetch_graph_schema",
-        side_effect=RuntimeError("boom"),
-    ), patch(
-        "nx_neptune_proxy.assistant.tools.validation.validate_opencypher",
-        return_value=(True, None),
+    with (
+        patch(
+            "nx_neptune_proxy.assistant.tools.import_setup.fetch_graph_schema",
+            side_effect=RuntimeError("boom"),
+        ),
+        patch(
+            "nx_neptune_proxy.assistant.tools.validation.validate_opencypher",
+            return_value=(True, None),
+        ),
     ):
         tools["propose_queries"]("explore")
 
@@ -542,7 +548,9 @@ def test_validate_graph_queries_requires_live_graph():
     # Draft projection: no graph_id, not available — validation is impossible.
     ctx = TurnContext(
         session=sup._sessions.create(),
-        page_context=PageContext(page="import", projection_id="p-1", graph_status="draft"),
+        page_context=PageContext(
+            page="import", projection_id="p-1", graph_status="draft"
+        ),
     )
     tools = _tools(sup, ctx)
 
@@ -560,7 +568,10 @@ def test_validate_graph_queries_reports_per_query_verdicts():
     ctx = TurnContext(
         session=sup._sessions.create(),
         page_context=PageContext(
-            page="details", graph_id="g-1", graph_status="complete", can_run_queries=True
+            page="details",
+            graph_id="g-1",
+            graph_status="complete",
+            can_run_queries=True,
         ),
     )
     tools = _tools(sup, ctx)
@@ -777,7 +788,9 @@ def _graphs_page() -> PageContext:
         page="graphs",
         actions=[PageContextAction(key="refresh", label="Refresh")],
         graph_targets=[
-            PageContextGraphTarget(id="g-1", name="malware", actions=["stop", "delete"]),
+            PageContextGraphTarget(
+                id="g-1", name="malware", actions=["stop", "delete"]
+            ),
             PageContextGraphTarget(id="g-2", name="tpch", actions=["start"]),
         ],
     )
@@ -813,9 +826,9 @@ def test_suggest_page_actions_graph_action_targets_eligible_graphs_only():
 
     tools["suggest_page_actions"](graph_action="stop")  # only g-1 supports stop
 
-    assert [(a.graph_id, a.graph_action, a.label, a.destructive) for a in ctx.actions] == [
-        ("g-1", "stop", "Stop malware", True)
-    ]
+    assert [
+        (a.graph_id, a.graph_action, a.label, a.destructive) for a in ctx.actions
+    ] == [("g-1", "stop", "Stop malware", True)]
 
 
 def test_suggest_page_actions_graph_ids_limit_and_unknown_action():
@@ -824,7 +837,9 @@ def test_suggest_page_actions_graph_ids_limit_and_unknown_action():
     tools = _tools(sup, ctx)
 
     assert "Nothing" in tools["suggest_page_actions"](graph_action="restart")
-    assert "Nothing" in tools["suggest_page_actions"](graph_action="stop", graph_ids=["g-2"])
+    assert "Nothing" in tools["suggest_page_actions"](
+        graph_action="stop", graph_ids=["g-2"]
+    )
     assert ctx.actions == []
 
 

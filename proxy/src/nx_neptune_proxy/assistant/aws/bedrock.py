@@ -14,7 +14,9 @@ from nx_neptune_proxy.assistant.aws.credentials import agent_boto_session
 from nx_neptune_proxy.config import get_settings
 
 
-def get_bedrock_model(model_id: Optional[str] = None, region_name: Optional[str] = None):
+def get_bedrock_model(
+    model_id: Optional[str] = None, region_name: Optional[str] = None
+):
     """Build a Strands ``BedrockModel`` for the agent pipeline.
 
     Defaults come from settings (``BEDROCK_MODEL`` / ``BEDROCK_REGION``); callers
