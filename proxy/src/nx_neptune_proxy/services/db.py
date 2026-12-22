@@ -62,6 +62,7 @@ def init_db() -> None:
             property_graph TEXT,
             graph_name TEXT,
             graph_memory_gb INTEGER DEFAULT 16,
+            vector_dimension INTEGER,
             s3_staging_bucket TEXT,
             graph_id TEXT,
             graph_endpoint TEXT,
@@ -103,6 +104,7 @@ def _migrate_projections(conn: sqlite3.Connection) -> None:
     existing = {row["name"] for row in conn.execute("PRAGMA table_info(projections)")}
     added_columns = {
         "property_graph": "TEXT",
+        "vector_dimension": "INTEGER",
     }
     for column, decl in added_columns.items():
         if column not in existing:

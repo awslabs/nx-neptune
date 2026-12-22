@@ -8,9 +8,9 @@ ast-serialize==0.13.1
     # via mypy
 black==26.12.0
     # via nx-neptune (pyproject.toml)
-boto3==1.44.23
+boto3==1.45.6
     # via nx-neptune (pyproject.toml)
-botocore==1.44.23
+botocore==1.45.6
     # via
     #   boto3
     #   s3transfer
@@ -28,7 +28,7 @@ dotenv==0.9.9
     # via nx-neptune (pyproject.toml)
 execnet==2.1.2
     # via pytest-xdist
-filelock==4.4.2
+filelock==4.7.0
     # via
     #   python-discovery
     #   virtualenv
@@ -52,7 +52,7 @@ librt==0.17.0
     # via mypy
 mccabe==0.7.0
     # via flake8
-mypy==2.4.1
+mypy==2.5.0
     # via nx-neptune (pyproject.toml)
 mypy-extensions==1.2.0
     # via
@@ -80,9 +80,9 @@ pathspec==1.1.1
     # via
     #   black
     #   mypy
-pip-licenses==6.0.1
+pip-licenses==6.0.2
     # via nx-neptune (pyproject.toml)
-platformdirs==4.14.10
+platformdirs==4.16.0
     # via
     #   black
     #   virtualenv
@@ -90,6 +90,7 @@ pluggy==1.7.0
     # via
     #   pytest
     #   pytest-cov
+    #   pytest-xdist
 pre-commit==4.7.0
     # via nx-neptune (pyproject.toml)
 prettytable==3.19.0
@@ -113,35 +114,35 @@ pytest-cov==7.1.0
     # via nx-neptune (pyproject.toml)
 pytest-order==1.5.0
     # via nx-neptune (pyproject.toml)
-pytest-xdist==3.8.0
+pytest-xdist==3.9.0
     # via nx-neptune (pyproject.toml)
-python-dateutil==2.9.0.post0
+python-dateutil==4.0.0
     # via
     #   botocore
     #   pandas
-python-discovery==1.9.11
+python-discovery==1.9.15
     # via virtualenv
 python-dotenv==1.2.4
     # via dotenv
 pytokens==0.4.1
     # via black
-pyyaml==6.0.4
+pyyaml==6.0.5
     # via pre-commit
-s3transfer==0.19.3
+s3transfer==0.19.5
     # via boto3
 scipy==1.17.1
     # via nx-neptune (pyproject.toml)
-six==1.17.0
-    # via python-dateutil
-sqlglot==30.40.0
+sqlglot==30.41.0
     # via nx-neptune (pyproject.toml)
 typing-extensions==4.16.0
     # via
     #   mypy
     #   pytest-asyncio
-urllib3==2.8.0
+tzdata==2026.6
+    # via python-dateutil
+urllib3==2.8.1
     # via botocore
-virtualenv==21.17.3
+virtualenv==21.19.0
     # via pre-commit
 wcwidth==0.9.6
     # via prettytable

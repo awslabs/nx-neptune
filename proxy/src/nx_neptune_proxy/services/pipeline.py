@@ -3,6 +3,7 @@
 
 import logging
 from functools import partial
+from typing import Optional
 
 from botocore.exceptions import ClientError
 
@@ -26,6 +27,28 @@ def _assert_managed(graph_name: str | None) -> None:
         raise RuntimeError(
             f"Refusing to reset graph '{graph_name or ''}': not managed by this tool "
             f"(expected prefix '{prefix}')"
+        )
+
+
+def _graph_config(projection: Projection) -> dict:
+    """Graph creation settings for a projection: memory, plus vector search when
+    the projection sets an embedding dimension."""
+    config: dict = {"provisionedMemory": projection.graph_memory_gb}
+    if projection.vector_dimension:
+        config["vectorSearchConfiguration"] = {"dimension": projection.vector_dimension}
+    return config
+
+
+def _assert_vector_dimension(graph: dict, wanted: Optional[int]) -> None:
+    """Raise if a recorded graph's vector dimension differs from the projection's."""
+    actual = (graph.get("vectorSearchConfiguration") or {}).get("dimension")
+    if (actual or None) != (wanted or None):
+        have = actual or "no vector search"
+        want = wanted or "no vector search"
+        raise RuntimeError(
+            f"Graph {graph.get('name')} has vector dimension {have}, but the "
+            f"projection asks for {want}. The dimension is set when a graph is "
+            "created, so delete the graph and run the import again."
         )
 
 
@@ -70,6 +93,9 @@ async def run_pipeline(projection: Projection) -> None:
             if resp is not None and resp.get("status") == "AVAILABLE":
                 # Guard: confirm the recorded graph is one this tool manages before reset.
                 _assert_managed(resp.get("name"))
+                # A graph's vector search dimension is fixed at creation, so a reset
+                # cannot change it. Stop before resetting rather than fail on import.
+                _assert_vector_dimension(resp, projection.vector_dimension)
                 existing = sm.get_graph(projection.graph_id)
             elif resp is not None and resp.get("status") != "DELETING":
                 raise RuntimeError(
@@ -91,7 +117,7 @@ async def run_pipeline(projection: Projection) -> None:
         else:
             # Brand new graph — no reset needed
             graph = await sm.create_graph(
-                config={"provisionedMemory": projection.graph_memory_gb},
+                config=_graph_config(projection),
                 on_created=partial(_record_graph, projection.id),
             )
 
