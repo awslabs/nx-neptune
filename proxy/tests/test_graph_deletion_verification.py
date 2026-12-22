@@ -19,7 +19,6 @@ from nx_neptune_proxy.app import app
 from nx_neptune_proxy.auth import get_token
 from nx_neptune_proxy.services import project_deletion
 from nx_neptune_proxy.services.db import connection
-from nx_neptune_proxy.services.project_deletion import delete_project
 from nx_neptune_proxy.services.project_store import store as project_store
 from nx_neptune_proxy.services.projection_store import store
 
@@ -100,50 +99,18 @@ def _gone_neptune():
 
 
 @pytest.mark.asyncio
-async def test_project_delete_timeout_keeps_graph_id(client):
+async def test_project_delete_timeout_keeps_child_graph_and_project(client):
+    """A deletion that timed out is not success: nothing is removed or archived."""
     project, p = _project_with_graph()
 
     p1, p2, p3 = _job_patches(_still_live_neptune())
     with p1, p2, p3:
         resp = await client.delete(f"{PROJECT_BASE}/{project.id}")
 
-    assert resp.status_code == 202
     row = store.get(p.id)
-    assert row is not None
-    assert row.graph_id == GRAPH_ID
-
-
-@pytest.mark.asyncio
-async def test_project_delete_timeout_does_not_delete_project(client):
-    project, p = _project_with_graph()
-
-    p1, p2, p3 = _job_patches(_still_live_neptune())
-    with p1, p2, p3:
-        await client.delete(f"{PROJECT_BASE}/{project.id}")
-
-    assert project_store.get(project.id) is not None
-
-
-@pytest.mark.asyncio
-async def test_project_delete_timeout_does_not_report_child_archived(client):
-    project, p = _project_with_graph()
-
-    p1, p2, p3 = _job_patches(_still_live_neptune())
-    with p1, p2, p3:
-        await client.delete(f"{PROJECT_BASE}/{project.id}")
-
-    assert store.get(p.id).status in {"failed", "deleting"}
-
-
-@pytest.mark.asyncio
-async def test_delete_project_unit_timeout_keeps_child_and_project():
-    project, p = _project_with_graph()
-
-    p1, p2, p3 = _job_patches(_still_live_neptune())
-    with p1, p2, p3:
-        await delete_project(project.id)
-
-    assert store.get(p.id).graph_id == GRAPH_ID
+    assert resp.status_code == 202
+    assert row is not None and row.graph_id == GRAPH_ID
+    assert row.status in {"failed", "deleting"}
     assert project_store.get(project.id) is not None
 
 

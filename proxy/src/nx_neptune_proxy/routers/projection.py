@@ -381,15 +381,10 @@ async def _delete_graph(projection_id: str, graph_id: str) -> None:
         try:
             client.get_graph(graphIdentifier=graph_id)
         except ClientError as e:
+            # Only not-found proves the graph is gone. Any other error leaves the
+            # loop polling, so graph_id stays and purge keeps refusing the row.
             if _is_not_found(e):
                 break
-            # Not "gone": keep graph_id so purge keeps refusing.
-            projection_service.update(
-                projection_id,
-                status=STATUS_FAILED,
-                error=sanitize_error_message(str(e)),
-            )
-            return
     else:
         projection_service.update(
             projection_id,

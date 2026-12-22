@@ -11,6 +11,9 @@ from typing import List, Optional
 from .db import connection
 
 STATUS_DRAFT = "draft"
+# No writer in the proxy, but "executing" is still a status the UI renders and
+# blocks on (ui-src/src/pages/Import.tsx, ui-src/src/util/blocked.ts), so the
+# guards keep refusing it rather than letting it fall through as idle.
 STATUS_EXECUTING = "executing"
 STATUS_IMPORTING = "importing"
 STATUS_DELETING = "deleting"

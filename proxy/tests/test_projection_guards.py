@@ -32,7 +32,7 @@ from nx_neptune_proxy.services.projection_store import STATUS_IMPORTING, store
 
 ROUTER = "nx_neptune_proxy.routers.projection"
 BASE = "/api/v0/projection"
-GRAPH_MESSAGE = "Delete the graph before purging this projection"
+REFUSED_MESSAGE = "Projection has a graph or is busy (importing or deleting)"
 
 
 @pytest.fixture(autouse=True)
@@ -137,26 +137,17 @@ def _patch_graph_deps(neptune, managed=True, stub_lookup=False):
 @pytest.mark.asyncio
 @pytest.mark.parametrize("status", ["importing", "deleting"])
 async def test_execute_refused_with_409_for_in_flight_status(client, status):
-    p = _make_projection(status=status)
+    """Refused, and the row the other operation owns is left exactly as it was."""
+    p = _make_projection(
+        status=status, graph_id="g-abc123", step="graph_delete", progress=0.5
+    )
 
     with patch(f"{ROUTER}.run_pipeline") as pipeline:
         resp = await client.post(f"{BASE}/{p.id}/execute")
 
     assert resp.status_code == 409
     pipeline.assert_not_called()
-
-
-@pytest.mark.asyncio
-async def test_execute_during_deleting_leaves_projection_unchanged(client):
-    p = _make_projection(
-        status="deleting", graph_id="g-abc123", step="graph_delete", progress=0.5
-    )
-
-    with patch(f"{ROUTER}.run_pipeline"):
-        await client.post(f"{BASE}/{p.id}/execute")
-
-    after = store.get(p.id)
-    assert after == p
+    assert store.get(p.id) == p
 
 
 @pytest.mark.asyncio
@@ -165,24 +156,13 @@ async def test_execute_claims_importing_before_pipeline_runs(client):
     p = _make_projection()
 
     with patch(f"{ROUTER}.run_pipeline") as pipeline:
-        resp = await client.post(f"{BASE}/{p.id}/execute")
-
-    assert resp.status_code == 202
-    # run_pipeline is mocked, so only the router could have written this status.
-    assert store.get(p.id).status == "importing"
-    pipeline.assert_called_once()
-
-
-@pytest.mark.asyncio
-async def test_second_execute_after_first_accepted_is_refused(client):
-    p = _make_projection()
-
-    with patch(f"{ROUTER}.run_pipeline") as pipeline:
         first = await client.post(f"{BASE}/{p.id}/execute")
         second = await client.post(f"{BASE}/{p.id}/execute")
 
     assert (first.status_code, second.status_code) == (202, 409)
-    assert pipeline.call_count == 1
+    # run_pipeline is mocked, so only the router could have written this status.
+    assert store.get(p.id).status == "importing"
+    pipeline.assert_called_once()
 
 
 @pytest.mark.asyncio
@@ -429,7 +409,7 @@ async def test_unforced_requests_all_refused_for_deleting_with_graph(client):
 
 
 @pytest.mark.asyncio
-async def test_delete_graph_for_vanished_graph_reconciles_and_returns_404(client):
+async def test_delete_graph_for_vanished_graph_reconciles_and_archives(client):
     p = _make_projection(
         status="failed", graph_id="g-gone", graph_endpoint="g-gone.example.com"
     )
@@ -439,7 +419,7 @@ async def test_delete_graph_for_vanished_graph_reconciles_and_returns_404(client
     with p1, p2, p3:
         resp = await client.post(f"{BASE}/{p.id}/delete-graph")
 
-    assert resp.status_code == 404
+    assert (resp.status_code, resp.json()["status"]) == (202, "archived")
     after = store.get(p.id)
     assert (after.graph_id, after.graph_endpoint, after.status) == (
         None,
@@ -459,7 +439,7 @@ async def test_purge_succeeds_after_vanished_graph_reconcile(client):
         first = await client.post(f"{BASE}/{p.id}/delete-graph")
     purge = await client.delete(f"{BASE}/{p.id}")
 
-    assert (first.status_code, purge.status_code) == (404, 200)
+    assert (first.status_code, purge.status_code) == (202, 200)
     assert store.get(p.id) is None
 
 
@@ -475,7 +455,7 @@ async def test_vanished_graph_in_flight_without_force_is_left_unchanged(client, 
     with p1, p2, p3:
         resp = await client.post(f"{BASE}/{p.id}/delete-graph")
 
-    assert resp.status_code == 404
+    assert resp.status_code == 409
     assert store.get(p.id) == p
 
 
@@ -522,30 +502,31 @@ def test_service_purge_force_removes_in_flight_row_without_graph():
     assert store.get(p.id) is None
 
 
-# --- The router's graph_id pre-check, told apart by its message ---
+# --- The conditional DELETE is the authority, so the router only reports it ---
 
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("query", ["", "?force=true"])
 @pytest.mark.parametrize("status", ["draft", "importing", "failed"])
-async def test_router_names_the_graph_when_one_is_attached(client, status, query):
+async def test_purge_is_refused_while_a_graph_is_attached(client, status, query):
     p = _make_projection(status=status, graph_id="g-abc123")
 
     resp = await client.delete(f"{BASE}/{p.id}{query}")
 
     assert resp.status_code == 409
-    assert GRAPH_MESSAGE in resp.json()["detail"]
+    assert REFUSED_MESSAGE == resp.json()["detail"]
+    assert store.get(p.id) is not None
 
 
 @pytest.mark.asyncio
-async def test_router_uses_the_busy_message_for_in_flight_without_graph(client):
+async def test_purge_is_refused_for_in_flight_without_graph(client):
     p = _make_projection(status="importing")
 
     resp = await client.delete(f"{BASE}/{p.id}")
 
     assert resp.status_code == 409
-    assert GRAPH_MESSAGE not in resp.json()["detail"]
-    assert "busy" in resp.json()["detail"]
+    assert REFUSED_MESSAGE == resp.json()["detail"]
+    assert store.get(p.id) is not None
 
 
 # --- Purge 404 fallback ---

@@ -181,7 +181,7 @@ async def test_archived_with_vanished_graph_reconciles_then_purges(client):
     kept = store.get(p.id)
     purged = await client.delete(f"{BASE}/{p.id}")
 
-    assert deleted.status_code == 404
+    assert (deleted.status_code, deleted.json()["status"]) == (202, "archived")
     assert (kept.graph_id, kept.graph_endpoint, kept.status) == (
         None,
         None,

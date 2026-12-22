@@ -241,10 +241,11 @@ async def test_job_removes_idle_children_graphs_and_project():
     assert project_store.get(project.id) is None
 
 
-async def test_job_retains_child_that_started_importing_and_reverts_project():
+@pytest.mark.parametrize("graph_id", ["g-abc123", None])
+async def test_job_retains_child_that_started_importing_and_reverts_project(graph_id):
     project = project_store.create(name="P")
     project_store.update(project.id, status="deleting")
-    child = _child(project.id, status="importing", graph_id="g-abc123")
+    child = _child(project.id, status="importing", graph_id=graph_id)
     neptune = _neptune()
 
     p1, p2 = _patch_job_deps(neptune)
@@ -253,24 +254,14 @@ async def test_job_retains_child_that_started_importing_and_reverts_project():
 
     neptune.delete_graph.assert_not_called()
     kept = store.get(child.id)
-    assert (kept.status, kept.graph_id) == ("importing", "g-abc123")
+    assert (kept.status, kept.graph_id) == ("importing", graph_id)
     assert project_store.get(project.id).status == "active"
 
 
-async def test_job_retains_child_without_graph_that_started_importing():
-    project = project_store.create(name="P")
-    project_store.update(project.id, status="deleting")
-    child = _child(project.id, status="importing")
-
-    p1, p2 = _patch_job_deps(_neptune())
-    with p1, p2:
-        await delete_project(project.id)
-
-    assert store.get(child.id).status == "importing"
-    assert project_store.get(project.id).status == "active"
-
-
-async def test_job_keeps_child_with_graph_and_project_when_graph_delete_fails():
+async def test_job_keeps_child_and_project_when_graph_delete_fails():
+    # design.md Risks: the claimed child stays `deleting` with its graph_id, so
+    # execute and unforced delete-graph keep refusing it until the resume or
+    # `force` finishes the job, and the project is not removed either.
     project = project_store.create(name="P")
     project_store.update(project.id, status="deleting")
     child = _child(project.id, graph_id="g-abc123")
@@ -282,24 +273,9 @@ async def test_job_keeps_child_with_graph_and_project_when_graph_delete_fails():
     with p1, p2:
         await delete_project(project.id)
 
-    assert store.get(child.id).graph_id == "g-abc123"
+    kept = store.get(child.id)
+    assert (kept.status, kept.graph_id) == ("deleting", "g-abc123")
     assert project_store.get(project.id).status == "deleting"
-
-
-async def test_job_leaves_child_deleting_when_graph_delete_fails():
-    # design.md Risks: the claimed child stays `deleting` so execute and unforced
-    # delete-graph keep refusing it until the resume or `force` finishes the job.
-    project = project_store.create(name="P")
-    child = _child(project.id, graph_id="g-abc123")
-    denied = ClientError(
-        {"Error": {"Code": "AccessDeniedException", "Message": "no"}}, "DeleteGraph"
-    )
-
-    p1, p2 = _patch_job_deps(_neptune(delete_error=denied))
-    with p1, p2:
-        await delete_project(project.id)
-
-    assert store.get(child.id).status == "deleting"
 
 
 async def test_job_does_not_delete_other_children_graph_when_one_is_retained():
