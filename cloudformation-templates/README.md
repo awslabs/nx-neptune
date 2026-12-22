@@ -127,6 +127,7 @@ aws cloudformation deploy \
 | GraphId | Neptune Analytics graph ID |
 | NotebookURL | SageMaker notebook URL |
 | StagingBucketName | S3 bucket for import/export, datasets, Athena results, and general use |
+| ImportRoleArn | Role Neptune Analytics assumes for S3 import and export. Its trust carries no `aws:SourceAccount` or `aws:SourceArn` condition (see #763) |
 
 ```bash
 aws cloudformation describe-stacks --stack-name nx-neptune-demo --query 'Stacks[0].Outputs'
@@ -165,3 +166,47 @@ aws cloudformation wait stack-delete-complete --stack-name nx-neptune-demo
 - The Neptune Analytics graph takes ~5–10 minutes to create
 - Environment variables are set via `jupyter_notebook_config.py` and require a notebook stop/start to update
 - On every notebook stop/start, `OnStart` re-installs `nx_neptune` (from the `.whl` if provided, otherwise PyPI)
+
+### Neptune Analytics import role
+
+Neptune Analytics assumes an IAM role to read S3 for imports and write it for exports. This
+template ships a dedicated role for that, `ImportRole`: it is the `ImportRoleArn` output, and
+the notebook receives it as `NETWORKX_S3_IAM_ROLE_ARN`.
+
+Its `neptune-graph.amazonaws.com` trust carries no `aws:SourceAccount` or `aws:SourceArn`
+condition. In testing, an import succeeded only with an unconditioned trust, and every
+conditioned form failed with an error naming S3 rather than the trust policy. The measurement,
+and what it does and does not establish, is in #763.
+
+What stands in for the missing source condition is keeping the role narrow: `s3:GetObject`,
+`s3:ListBucket`, `s3:PutObject` and `s3:DeleteObject` on this stack's staging bucket, plus
+`kms:Decrypt`/`GenerateDataKey`/`DescribeKey` on that bucket's key. No Neptune actions, no Glue,
+no logs, no SageMaker. `tests/cloudformation/test_import_role_policy.py` pins that set against
+what the library's preflights check. (`s3:DeleteObject` is there because the export preflight
+simulates it.)
+
+Note what that bucket holds. `StagingBucket` is also where this stack puts Athena query results
+(`athena-results/`) and datasets, and the output describes it as general use, so a role trusted
+by the service without a source condition can read and write all of it — not just import and
+export data. If that is too wide for your account, point the import and export at a separate
+bucket and narrow `ImportRole` to it.
+
+`ImportRole` takes effect only where the library reads `NETWORKX_S3_IAM_ROLE_ARN`:
+`SessionManager` and `create_na_instance_with_s3_import` still pass the caller role; #685 makes
+them use `s3_iam_role`. The proxy UI runs as its own role and is out of scope here.
+
+`NotebookRole` is deliberately not changed. It keeps its conditioned `neptune-graph` statement,
+so it still cannot be used for import — but it also holds Neptune administration, Glue table
+writes and broader S3 access, and an unconditioned service trust on a role that powerful is a
+much larger grant than the same trust on `ImportRole`.
+
+The staging key's policy names `NotebookRole` but not `ImportRole` (naming it would create a
+CloudFormation dependency cycle). `ImportRole` gets key access through the `AllowRootAccount`
+delegation to IAM.
+
+To check a deployed stack's role end to end, `make deployment-test` runs an import and an export
+through it; see the module docstring in `deployment_test/` first, because the import resets the
+graph you point it at.
+
+See also the import-role requirements in the Getting Started prerequisites, which document the
+same unconditioned-trust requirement for roles you build yourself.
