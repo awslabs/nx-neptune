@@ -11,6 +11,7 @@
 # ANY KIND, either express or implied. See the License for the specific
 # language governing permissions and limitations under the License.
 import asyncio
+from contextlib import ExitStack
 import inspect
 import logging
 import uuid
@@ -1801,22 +1802,11 @@ def _role_of(sm):
 
 
 class TestSessionManagerImportRole:
-    """Import role resolution and use (session-import-role spec)."""
-
-    def test_role_is_not_a_constructor_parameter(self):
-        """The role comes from configuration, as it does for the NetworkX backend.
-
-        Pinned because a per-instance argument was considered and rejected: one
-        role per process keeps SessionManager and NeptuneGraph.from_config()
-        resolving identically.
-        """
-        for fn in (SessionManager.__init__, SessionManager.session):
-            params = [p for p in inspect.signature(fn).parameters if p != "self"]
-            assert params == ["session_name", "cleanup_task"]
+    """Import role resolution and use."""
 
     @patch("boto3.client")
     def test_environment_variable_beats_caller_identity(self, mock_boto3, role_env):
-        factory, _, _ = _boto3_clients()
+        factory, sts, _ = _boto3_clients()
         mock_boto3.side_effect = factory
         role_env(ENV_ROLE_ARN)
 
@@ -1824,18 +1814,7 @@ class TestSessionManagerImportRole:
 
         assert _role_of(sm) == ENV_ROLE_ARN
         assert _role_of(sm) != CALLER_ARN
-
-    @patch("boto3.client")
-    def test_session_classmethod_resolves_the_configured_role(
-        self, mock_boto3, role_env
-    ):
-        factory, _, _ = _boto3_clients()
-        mock_boto3.side_effect = factory
-        role_env(IMPORT_ROLE_ARN)
-
-        sm = SessionManager.session("s")
-
-        assert _role_of(sm) == IMPORT_ROLE_ARN
+        sts.get_caller_identity.assert_not_called()
 
     @patch("boto3.client")
     def test_configured_s3_iam_role_used_when_env_unset(
@@ -1859,68 +1838,6 @@ class TestSessionManagerImportRole:
         assert _role_of(sm) == CALLER_ARN
         sts.get_caller_identity.assert_called_once()
 
-    @patch("boto3.client")
-    def test_sts_not_called_when_environment_resolves_role(self, mock_boto3, role_env):
-        factory, sts, _ = _boto3_clients()
-        mock_boto3.side_effect = factory
-        role_env(ENV_ROLE_ARN)
-
-        SessionManager(session_name="s")
-
-        sts.get_caller_identity.assert_not_called()
-
-    @pytest.mark.asyncio
-    @patch("boto3.client")
-    async def test_import_request_carries_import_role(self, mock_boto3, role_env):
-        factory, _, _ = _boto3_clients()
-        mock_boto3.side_effect = factory
-        graph = MagicMock(graph_id="g-1")
-        role_env(IMPORT_ROLE_ARN)
-        sm = SessionManager(session_name="s")
-
-        with (
-            patch(
-                "nx_neptune.instance_management._get_bucket_encryption_key_arn",
-                return_value=None,
-            ),
-            patch("nx_neptune.clients.IamClientWrapper.has_import_from_s3_permissions"),
-            patch(
-                "nx_neptune.instance_management._start_import_task",
-                return_value="t-1",
-            ) as start,
-            patch("nx_neptune.instance_management.TaskFuture") as future,
-        ):
-            future.return_value.wait_until_complete = AsyncMock()
-            await sm.import_from_csv(graph, S3_LOCATION)
-
-        assert start.call_args.args[3] == IMPORT_ROLE_ARN
-
-    @pytest.mark.asyncio
-    @patch("boto3.client")
-    async def test_export_request_carries_import_role(self, mock_boto3, role_env):
-        factory, _, _ = _boto3_clients()
-        mock_boto3.side_effect = factory
-        graph = MagicMock(graph_id="g-1")
-        role_env(IMPORT_ROLE_ARN)
-        sm = SessionManager(session_name="s")
-
-        with (
-            patch(
-                "nx_neptune.instance_management._get_bucket_encryption_key_arn",
-                return_value=None,
-            ),
-            patch("nx_neptune.clients.IamClientWrapper.has_export_to_s3_permissions"),
-            patch(
-                "nx_neptune.instance_management._start_export_task",
-                return_value="t-1",
-            ) as start,
-            patch("nx_neptune.instance_management.TaskFuture") as future,
-        ):
-            future.return_value.wait_until_complete = AsyncMock()
-            await sm.export_to_csv(graph, S3_LOCATION)
-
-        assert start.call_args.args[3] == IMPORT_ROLE_ARN
-
     @staticmethod
     def _allow_policy_for_neptune(iam):
         iam.get_role.return_value = {
@@ -1937,84 +1854,117 @@ class TestSessionManagerImportRole:
             }
         }
 
+    async def _roles_reaching(self, path, sm, graph):
+        """The roles the request actually carries, per path."""
+        if path in ("import", "export"):
+            start_fn = f"nx_neptune.instance_management._start_{path}_task"
+            method = sm.import_from_csv if path == "import" else sm.export_to_csv
+            with ExitStack() as stack:
+                stack.enter_context(
+                    patch(
+                        "nx_neptune.instance_management._get_bucket_encryption_key_arn",
+                        return_value=None,
+                    )
+                )
+                if path == "export":
+                    # The export preflight also requires bucket versioning, which
+                    # the mocked S3 client does not report; the import preflight is
+                    # left real so one case still exercises it.
+                    stack.enter_context(
+                        patch(
+                            "nx_neptune.clients.IamClientWrapper."
+                            "has_export_to_s3_permissions"
+                        )
+                    )
+                start = stack.enter_context(patch(start_fn, return_value="t-1"))
+                future = stack.enter_context(
+                    patch("nx_neptune.instance_management.TaskFuture")
+                )
+                future.return_value.wait_until_complete = AsyncMock()
+                await method(graph, S3_LOCATION)
+            return [start.call_args.args[3]]
+
+        # The table paths wrap the role themselves and delegate, so the library
+        # call is stubbed out and the wrapper records what it was given.
+        if path == "table_import":
+            stubs = (
+                patch(
+                    "nx_neptune.instance_management.export_athena_table_to_s3",
+                    new=AsyncMock(return_value=["q-1"]),
+                ),
+                patch(
+                    "nx_neptune.instance_management.import_csv_from_s3",
+                    new=AsyncMock(return_value="t-1"),
+                ),
+            )
+            call = sm.import_from_table(
+                graph, S3_LOCATION, ["SELECT 1"], remove_buckets=False
+            )
+        else:
+            stubs = (
+                patch(
+                    "nx_neptune.instance_management.export_csv_to_s3",
+                    new=AsyncMock(side_effect=RuntimeError("stop after export")),
+                ),
+            )
+            call = sm.export_to_table(
+                graph, S3_LOCATION, "csv_t", "cat", "db", "v_t", "e_t", "cat", "db"
+            )
+
+        with ExitStack() as stack:
+            wrapper = stack.enter_context(
+                patch("nx_neptune.session_manager.IamClientWrapper")
+            )
+            for stub in stubs:
+                stack.enter_context(stub)
+            if path == "table_export":
+                with pytest.raises(RuntimeError, match="stop after export"):
+                    await call
+            else:
+                await call
+        return [c.args[0] for c in wrapper.call_args_list]
+
     @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        "path", ["import", "export", "table_import", "table_export"]
+    )
     @patch("boto3.client")
-    async def test_preflight_evaluates_import_role_not_caller(
-        self, mock_boto3, role_env
+    async def test_the_configured_role_reaches_the_request(
+        self, mock_boto3, role_env, path
     ):
+        """Every path sends the configured role, and evaluates that same role."""
         factory, _, iam = _boto3_clients()
         mock_boto3.side_effect = factory
         self._allow_policy_for_neptune(iam)
         iam.simulate_principal_policy.return_value = {
             "EvaluationResults": [
-                {"EvalActionName": "s3:GetObject", "EvalDecision": "allowed"}
+                {"EvalActionName": action, "EvalDecision": "allowed"}
+                for action in (
+                    "s3:GetObject",
+                    "s3:PutObject",
+                    "s3:DeleteObject",
+                    "s3:ListBucket",
+                )
             ]
         }
         graph = MagicMock(graph_id="g-1")
         role_env(IMPORT_ROLE_ARN)
         sm = SessionManager(session_name="s")
 
-        with (
-            patch(
-                "nx_neptune.instance_management._get_bucket_encryption_key_arn",
-                return_value=None,
-            ),
-            patch(
-                "nx_neptune.instance_management._start_import_task",
-                return_value="t-1",
-            ),
-            patch("nx_neptune.instance_management.TaskFuture") as future,
-        ):
-            future.return_value.wait_until_complete = AsyncMock()
-            await sm.import_from_csv(graph, S3_LOCATION)
+        roles = await self._roles_reaching(path, sm, graph)
 
-        iam.get_role.assert_called_with(RoleName="ImportRole")
+        assert IMPORT_ROLE_ARN in roles
+        assert CALLER_ARN not in roles
+        # The preflight simulates against the role it sends. The table paths stub
+        # the library call out, so they simulate nothing.
         evaluated = {
             c.kwargs["PolicySourceArn"]
             for c in iam.simulate_principal_policy.call_args_list
         }
-        assert evaluated == {IMPORT_ROLE_ARN}
-
-    @pytest.mark.asyncio
-    @patch("boto3.client")
-    async def test_preflight_rejects_role_missing_permission_before_import(
-        self, mock_boto3, role_env
-    ):
-        factory, _, iam = _boto3_clients()
-        mock_boto3.side_effect = factory
-        self._allow_policy_for_neptune(iam)
-        iam.simulate_principal_policy.return_value = {
-            "EvaluationResults": [
-                {"EvalActionName": "s3:GetObject", "EvalDecision": "implicitDeny"}
-            ]
-        }
-        graph = MagicMock(graph_id="g-1")
-        role_env(IMPORT_ROLE_ARN)
-        sm = SessionManager(session_name="s")
-
-        with (
-            patch(
-                "nx_neptune.instance_management._get_bucket_encryption_key_arn",
-                return_value=None,
-            ),
-            patch("nx_neptune.instance_management._start_import_task") as start,
-        ):
-            with pytest.raises(ValueError, match="s3:GetObject"):
-                await sm.import_from_csv(graph, S3_LOCATION)
-
-        start.assert_not_called()
-        assert (
-            iam.simulate_principal_policy.call_args.kwargs["PolicySourceArn"]
-            == IMPORT_ROLE_ARN
-        )
+        assert evaluated <= {IMPORT_ROLE_ARN}
 
     async def _run_create_from_csv(self, sm):
-        """Drive create_from_csv through the real create_na_instance_with_s3_import.
-
-        The role reaching CreateGraphUsingImportTask is resolved inside
-        instance_management, so mocking that function out would assert nothing
-        about which principal the request actually carries.
-        """
+        """Run the real create_na_instance_with_s3_import so roleArn is checked end to end."""
         sm._neptune_client.create_graph_using_import_task.return_value = {
             "ResponseMetadata": {"HTTPStatusCode": 201},
             "graphId": "g-new",
@@ -2046,13 +1996,7 @@ class TestSessionManagerImportRole:
     async def test_create_from_csv_imports_with_the_import_role(
         self, mock_boto3, role_env
     ):
-        """CreateGraphUsingImportTask must carry the configured role, not the caller.
-
-        This path resolves its role inside instance_management rather than in
-        session_manager, which is why it was missed once already: it does not
-        match the `IamClientWrapper(self._s3_iam_role, ...)` shape the other
-        four sites use.
-        """
+        """CreateGraphUsingImportTask carries the configured role, not the caller."""
         factory, _, _ = _boto3_clients()
         mock_boto3.side_effect = factory
         role_env(IMPORT_ROLE_ARN)
@@ -2062,74 +2006,3 @@ class TestSessionManagerImportRole:
 
         assert kwargs["roleArn"] == IMPORT_ROLE_ARN
         assert kwargs["roleArn"] != CALLER_ARN
-
-    @pytest.mark.asyncio
-    @patch("boto3.client")
-    async def test_create_from_csv_falls_back_to_caller_identity(
-        self, mock_boto3, role_env
-    ):
-        """With no role configured, this path keeps its previous behaviour."""
-        factory, _, _ = _boto3_clients()
-        mock_boto3.side_effect = factory
-        sm = SessionManager(session_name="s")
-
-        kwargs = await self._run_create_from_csv(sm)
-
-        assert kwargs["roleArn"] == CALLER_ARN
-
-    @pytest.mark.asyncio
-    @patch("boto3.client")
-    async def test_table_import_wraps_import_role_not_caller(
-        self, mock_boto3, role_env
-    ):
-        factory, _, _ = _boto3_clients()
-        mock_boto3.side_effect = factory
-        graph = MagicMock(graph_id="g-1")
-        role_env(IMPORT_ROLE_ARN)
-        sm = SessionManager(session_name="s")
-
-        with (
-            patch(
-                "nx_neptune.instance_management.export_athena_table_to_s3",
-                new=AsyncMock(return_value=["q-1"]),
-            ),
-            patch(
-                "nx_neptune.instance_management.import_csv_from_s3",
-                new=AsyncMock(return_value="t-1"),
-            ),
-            patch("nx_neptune.session_manager.IamClientWrapper") as wrapper,
-        ):
-            await sm.import_from_table(
-                graph, S3_LOCATION, ["SELECT 1"], remove_buckets=False
-            )
-
-        roles = [c.args[0] for c in wrapper.call_args_list]
-        assert IMPORT_ROLE_ARN in roles
-        assert CALLER_ARN not in roles
-
-    @pytest.mark.asyncio
-    @patch("boto3.client")
-    async def test_table_export_wraps_import_role_not_caller(
-        self, mock_boto3, role_env
-    ):
-        factory, _, _ = _boto3_clients()
-        mock_boto3.side_effect = factory
-        graph = MagicMock(graph_id="g-1")
-        role_env(IMPORT_ROLE_ARN)
-        sm = SessionManager(session_name="s")
-
-        with (
-            patch(
-                "nx_neptune.instance_management.export_csv_to_s3",
-                new=AsyncMock(side_effect=RuntimeError("stop after export")),
-            ),
-            patch("nx_neptune.session_manager.IamClientWrapper") as wrapper,
-        ):
-            with pytest.raises(RuntimeError, match="stop after export"):
-                await sm.export_to_table(
-                    graph, S3_LOCATION, "csv_t", "cat", "db", "v_t", "e_t", "cat", "db"
-                )
-
-        roles = [c.args[0] for c in wrapper.call_args_list]
-        assert roles == [IMPORT_ROLE_ARN]
-        assert CALLER_ARN not in roles

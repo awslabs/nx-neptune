@@ -368,7 +368,7 @@ Scoping limits. `"*"` is only required for `neptune-graph:ListGraphs`, since lis
 nx-neptune runs a permission preflight before an operation and stops with an error rather than failing partway through. `instance_management.validate_permissions()` reports the same result without running anything.
 
 :::caution[The preflight needs `iam:SimulatePrincipalPolicy` on your own role]
-It simulates against **the role you run as**, not the import role, which is why `<your-own-role-name>` appears alongside the import role in `CheckImportRole` above. Without it the checks pass vacuously instead of failing, so confirm your logs carry no warning about a skipped permission check.
+**You** hold the permission, which is why `<your-own-role-name>` appears alongside the import role in `CheckImportRole` above. What gets simulated is the principal that performs the action: the S3 and KMS checks run against the import role, since that is what Neptune Analytics assumes to reach the bucket, and the graph checks run against the role you run as, since that is what calls the API. Without the permission the checks pass vacuously instead of failing, so confirm your logs carry no warning about a skipped permission check.
 :::
 
 ## Environment Variables
