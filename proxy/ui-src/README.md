@@ -62,6 +62,8 @@ Test cases:
 |---|---|
 | Import into a graph session | Creates a project, imports your Athena data into a 4 NCU graph session, waits for "Graph ready", checks the projection's import status is `complete` (an `AVAILABLE` graph alone does not prove the import worked), checks the graph is `AVAILABLE`, deletes it from the UI. |
 | Import into a provisioned graph | The same journey with a 16 NCU provisioned graph. This one is slower. |
+| AI assistant (A–D) | Each makes a project and creates no graph. A: asks which databases exist and checks the reply names `E2E_ASSISTANT_DATABASE`. B: asks the assistant to use `E2E_ASSISTANT_S3_BUCKET` as the staging bucket, checks the field, and checks it is still set after reopening the draft. C: the same for `E2E_ASSISTANT_DATABASE` in the Database field. D: asks it to build the import, then checks the node SQL aliases `"~id"` and that the page's **Validate SQL Queries** passes on real Athena. |
+| AI assistant on a live graph (E, F) | Builds one 4 NCU graph from `E2E_ASSISTANT_NODE_QUERY` / `E2E_ASSISTANT_EDGE_QUERY` (not the assistant's SQL), and skips until that query is set, then E: asks for a query and runs it with the Details page's **Run Query** button, checking the result box shows **Results**, and F: asks it to delete the graph and checks it only offers a button, which still asks to confirm (the test dismisses it). The graph is deleted at the end. |
 
 **Set up**
 
@@ -86,12 +88,17 @@ cd proxy
 make ui-browser-live
 make ui-browser-live-headed                       # same, with a visible browser window
 make ui-browser-live ARGS='-g "Graph sessions"'   # one test case only (ARGS also works with -headed)
+make ui-browser-live-ai                           # only the AI assistant tests (sets E2E_ASSISTANT=1)
+make ui-browser-live-ai ARGS='-g "B. field fill"' # one AI test
 ```
+
+The AI assistant tests have their own `E2E_ASSISTANT_*` keys and share none with the import tests, so they can use a different database and bucket (see the AI assistant section of `.env.example`). They need `strands-agents` installed for `E2E_PYTHON` and Bedrock access for the model. They call Bedrock on every test, so they are skipped unless `E2E_ASSISTANT=1`. They check what the UI shows and saves (form fields, the applied chips, Validate passing, a query running), never the model's wording. The model can ask before it acts, so each prompt allows one or two short follow-ups such as "Yes, go ahead".
 
 **What to know**
 - The tests start their own proxy on `127.0.0.1:18080`, so a dev proxy on 8080 keeps working. They use a temporary database, so your saved projects are not touched. Set `E2E_PORT` (in the file or the shell) to change the port.
 - The test proxy only manages graphs named `nxp-e2e-*`. Public connectivity is on and deletion protection is off, as for `make dev`, so it can reach and delete its graphs.
 - One graph exists at a time. A graph a failed run leaves behind is deleted when the run ends. If cleanup cannot finish, it prints the run id to look for in the graph names.
+- Nothing is recorded by default. To debug, set `E2E_SCREENSHOTS` (`on` or `only-on-failure`) and/or `E2E_VIDEO` (`on` or `retain-on-failure`) in the file or the shell, or pass `ARGS='--trace on'`; they can be combined with `--headed`. The files go to `test-results/` (gitignored) and show your resource names, and a trace also holds the run's proxy token, so keep them local and delete them afterwards.
 - The proxy token and your resource names are never printed. If the test proxy fails to start, set `E2E_DEBUG=1` to add its stderr to the error, which can contain resource names.
 - The tests wait up to 15 minutes for an import, so a run can take a while and costs real money. A run stops early if the Import page shows a red error box or a ✗ check list.
 - With `--headed`, leave the browser window alone, or the test fails (the graph is still cleaned up).

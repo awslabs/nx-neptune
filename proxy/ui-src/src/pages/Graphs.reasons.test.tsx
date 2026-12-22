@@ -53,7 +53,12 @@ vi.mock("../api", () => ({
 async function renderGraphs() {
   vi.resetModules();
   const { Graphs } = await import("./Graphs");
-  const result = render(<Graphs />);
+  const { AssistantProvider } = await import("../assistant/context");
+  const result = render(
+    <AssistantProvider>
+      <Graphs />
+    </AssistantProvider>,
+  );
   // Graphs fires config, graphs, then a summary and an action list per row.
   await settleRequests();
   return result;
