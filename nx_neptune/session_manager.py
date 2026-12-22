@@ -16,6 +16,7 @@ from .instance_management import (
     graph_type_from_details,
     provisioned_memory_from_details,
 )
+from .na_graph import get_config
 from .property_graph import (
     AthenaTableMetadata,
     PropertyGraph,
@@ -84,6 +85,11 @@ class SessionManager:
               When set to STOP, will stop all instances in the session on exit.
               STOP, RESET and DESTROY each require a session_name and raise
               ValueError without one.
+
+        The IAM role used for S3 import and export is the configured
+        ``s3_iam_role`` — set directly on ``nx.config.backends.neptune`` or
+        through ``NETWORKX_S3_IAM_ROLE_ARN`` — falling back to the STS caller
+        identity when nothing is configured.
         """
         self.session_name = session_name
         self.cleanup_task = cleanup_task or CleanupTask.NONE
@@ -95,7 +101,9 @@ class SessionManager:
         self._clients = ClientFactory()
         self._neptune_client = self._clients.neptune()
         self._sts_client = self._clients.sts()
-        self._s3_iam_role = self._sts_client.get_caller_identity()["Arn"]
+        self._s3_iam_role = (
+            get_config().s3_iam_role or self._sts_client.get_caller_identity()["Arn"]
+        )
         self._iam_client = self._clients.iam()
         self._s3_client = self._clients.s3()
         self._athena_client = self._clients.athena()

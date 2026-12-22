@@ -29,7 +29,7 @@ from .clients import IamClientWrapper
 from .clients.client_factory import ClientFactory
 from .clients.iam_client import split_s3_arn_to_bucket_and_path
 from .clients.na_client import NeptuneAnalyticsClient
-from .na_graph import NeptuneGraph
+from .na_graph import NeptuneGraph, get_config
 
 __all__ = [
     "validate_permissions",
@@ -189,18 +189,26 @@ async def create_na_instance_with_s3_import(
         ValueError: If the role lacks required permissions
     """
 
+    # Caller makes the API call, so it needs CreateGraph.
+    # Import role is assumed by Neptune to read S3, so it needs S3/KMS and is the
+    # roleArn sent.
     iam_client_wrapper = _create_iam_wrapper(sts_client, iam_client)
+    import_role = get_config().s3_iam_role
+    import_wrapper = (
+        IamClientWrapper(import_role, iam_client_wrapper.client)
+        if import_role
+        else iam_client_wrapper
+    )
 
     na_client = na_client or ClientFactory().neptune()
     # Retrieve key_arn for the bucket and permission check if present
     key_arn = _get_bucket_encryption_key_arn(s3_arn)
-    # Permission checks
     iam_client_wrapper.has_create_na_permissions()
-    iam_client_wrapper.has_import_from_s3_permissions(s3_arn, key_arn)
+    import_wrapper.has_import_from_s3_permissions(s3_arn, key_arn)
 
     graph_name = _create_random_graph_name(graph_name_prefix)
     kwargs = _get_create_instance_with_import_config(
-        graph_name, s3_arn, iam_client_wrapper.role_arn, config
+        graph_name, s3_arn, import_wrapper.role_arn, config
     )
     response = na_client.create_graph_using_import_task(**kwargs)
     graph_id = response.get("graphId")

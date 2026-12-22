@@ -13,6 +13,7 @@
 import json
 import asyncio
 import logging
+from types import SimpleNamespace
 from unittest.mock import patch, MagicMock, AsyncMock
 import os
 from unittest.mock import patch, MagicMock
@@ -1506,6 +1507,107 @@ async def test_create_na_instance_with_s3_import_success(
     )
     assert graph_id == "test-graph-id"
     assert task_id == "test-task-id"
+
+
+@pytest.mark.asyncio
+@patch("nx_neptune.instance_management._get_status_check_future")
+@patch("nx_neptune.instance_management._create_iam_wrapper")
+@patch("nx_neptune.instance_management._get_bucket_encryption_key_arn")
+@patch("nx_neptune.instance_management.IamClientWrapper")
+@patch("nx_neptune.instance_management.get_config")
+async def test_create_with_s3_import_checks_each_principal_for_its_own_action(
+    mock_get_config,
+    mock_wrapper_cls,
+    mock_get_bucket_encryption_key_arn,
+    mock_resolve_iam,
+    mock_get_status_check_future,
+):
+    """CreateGraph is checked on the caller; S3 on the import role."""
+    from nx_neptune.instance_management import create_na_instance_with_s3_import
+
+    caller = MagicMock()
+    caller.role_arn = "arn:aws:iam::123456789012:role/Caller"
+    # Stands in for a documented minimal import role: S3 and KMS only, so
+    # simulating CreateGraph against it would fail.
+    import_role = MagicMock()
+    import_role.role_arn = "arn:aws:iam::123456789012:role/ImportRole"
+    import_role.has_create_na_permissions.side_effect = AssertionError(
+        "CreateGraph must not be simulated against the import role"
+    )
+
+    mock_resolve_iam.return_value = caller
+    mock_get_config.return_value = SimpleNamespace(s3_iam_role=import_role.role_arn)
+    mock_wrapper_cls.return_value = import_role
+    mock_get_bucket_encryption_key_arn.return_value = None
+
+    async def mock_future():
+        return None
+
+    mock_get_status_check_future.side_effect = lambda *a, **k: mock_future()
+
+    na_client = MagicMock()
+    na_client.create_graph_using_import_task.return_value = {
+        "ResponseMetadata": {"HTTPStatusCode": 201},
+        "graphId": "g-1",
+        "taskId": "t-1",
+    }
+
+    await create_na_instance_with_s3_import(
+        "s3://test-bucket/test-data/",
+        na_client=na_client,
+    )
+
+    caller.has_create_na_permissions.assert_called_once()
+    import_role.has_import_from_s3_permissions.assert_called_once()
+    caller.has_import_from_s3_permissions.assert_not_called()
+    # The caller's IAM client is reused; only the principal differs.
+    mock_wrapper_cls.assert_called_once_with(import_role.role_arn, caller.client)
+
+    # roleArn is the import role, not the caller.
+    kwargs = na_client.create_graph_using_import_task.call_args.kwargs
+    assert kwargs["roleArn"] == "arn:aws:iam::123456789012:role/ImportRole"
+
+
+@pytest.mark.asyncio
+@patch("nx_neptune.instance_management._get_status_check_future")
+@patch("nx_neptune.instance_management._create_iam_wrapper")
+@patch("nx_neptune.instance_management._get_bucket_encryption_key_arn")
+@patch("nx_neptune.instance_management.get_config")
+async def test_create_with_s3_import_uses_the_caller_for_both_without_a_configured_role(
+    mock_get_config,
+    mock_get_bucket_encryption_key_arn,
+    mock_resolve_iam,
+    mock_get_status_check_future,
+):
+    """With no role configured, behaviour is unchanged from before."""
+    from nx_neptune.instance_management import create_na_instance_with_s3_import
+
+    caller = MagicMock()
+    caller.role_arn = "arn:aws:iam::123456789012:role/Caller"
+    mock_resolve_iam.return_value = caller
+    mock_get_config.return_value = SimpleNamespace(s3_iam_role=None)
+    mock_get_bucket_encryption_key_arn.return_value = None
+
+    async def mock_future():
+        return None
+
+    mock_get_status_check_future.side_effect = lambda *a, **k: mock_future()
+
+    na_client = MagicMock()
+    na_client.create_graph_using_import_task.return_value = {
+        "ResponseMetadata": {"HTTPStatusCode": 201},
+        "graphId": "g-1",
+        "taskId": "t-1",
+    }
+
+    await create_na_instance_with_s3_import(
+        "s3://test-bucket/test-data/", na_client=na_client
+    )
+
+    caller.has_create_na_permissions.assert_called_once()
+    caller.has_import_from_s3_permissions.assert_called_once()
+    kwargs = na_client.create_graph_using_import_task.call_args.kwargs
+    assert kwargs["roleArn"] == "arn:aws:iam::123456789012:role/Caller"
 
 
 def test_get_create_instance_with_import_config(monkeypatch):
