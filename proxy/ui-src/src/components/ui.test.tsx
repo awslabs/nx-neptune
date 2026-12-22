@@ -98,7 +98,8 @@ describe("ProgressBar", () => {
   it("caps the fill at 100% when handed more", () => {
     const { container } = render(<ProgressBar value={150} />);
 
-    const fill = container.querySelector<HTMLElement>("[style]");
-    expect(fill?.style.width).toBe("100%");
+    // shadcn's Progress fills by sliding the indicator: full is translateX(0%).
+    const fill = container.querySelector<HTMLElement>('[data-slot="progress-indicator"]');
+    expect(fill?.style.transform).toBe("translateX(0%)");
   });
 });
