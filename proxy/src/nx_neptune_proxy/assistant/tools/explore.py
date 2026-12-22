@@ -55,8 +55,7 @@ def make_explore_tools() -> list:
         if not tables:
             return f"Database {database} has no tables."
         lines = [
-            f'{t["name"]}({", ".join(c["name"] for c in t["columns"])})'
-            for t in tables
+            f'{t["name"]}({", ".join(c["name"] for c in t["columns"])})' for t in tables
         ]
         suffix = " (more tables not shown)" if schema["truncated"] else ""
         return f"Schema of {database}: " + "; ".join(lines) + suffix + "."

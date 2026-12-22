@@ -69,9 +69,7 @@ class Settings:
     # overridable per request via the chat panel's model selector. bedrock_region
     # falls back to the general AWS region when BEDROCK_REGION is unset.
     bedrock_model: str = field(
-        default_factory=lambda: os.environ.get(
-            "BEDROCK_MODEL", _DEFAULT_BEDROCK_MODEL
-        )
+        default_factory=lambda: os.environ.get("BEDROCK_MODEL", _DEFAULT_BEDROCK_MODEL)
     )
     bedrock_region: str = ""
     # Optional scoped, read-only IAM role for the agent path. When
@@ -116,9 +114,7 @@ class Settings:
         allow_raw = os.environ.get("ALLOW_NON_LOOPBACK_BIND", "")
         trusted_hosts = _LOOPBACK_HOSTS | origin_hosts
 
-        region = os.environ.get(
-            "AWS_DEFAULT_REGION", os.environ.get("AWS_REGION", "")
-        )
+        region = os.environ.get("AWS_DEFAULT_REGION", os.environ.get("AWS_REGION", ""))
 
         return cls(
             log_level=os.environ.get("LOG_LEVEL", "INFO").upper(),
@@ -134,9 +130,7 @@ class Settings:
             graph_prefix=os.environ.get("GRAPH_PREFIX", "nxp-"),
             open_browser=os.environ.get("OPEN_BROWSER", "").strip().lower()
             in ("1", "true", "yes"),
-            bedrock_model=os.environ.get(
-                "BEDROCK_MODEL", _DEFAULT_BEDROCK_MODEL
-            ),
+            bedrock_model=os.environ.get("BEDROCK_MODEL", _DEFAULT_BEDROCK_MODEL),
             bedrock_region=os.environ.get("BEDROCK_REGION", "") or region,
             bedrock_agent_role_arn=os.environ.get("BEDROCK_AGENT_ROLE_ARN", ""),
         )

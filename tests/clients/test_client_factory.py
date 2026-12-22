@@ -64,7 +64,9 @@ def test_a_session_never_returns_the_shared_default():
     assert ClientFactory().session is None
 
 
-def test_each_session_gets_its_own_client_cache():
+def test_each_session_gets_its_own_client_cache(monkeypatch):
+    # The default factory reads its region from the environment; CI sets none.
+    monkeypatch.setenv("AWS_DEFAULT_REGION", "us-west-2")
     first = ClientFactory(session=_session())
     second = ClientFactory(session=_session())
 

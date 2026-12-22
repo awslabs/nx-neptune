@@ -107,9 +107,7 @@ def test_validate_sql_queries_checks_each_query_with_its_type(mock_check):
         ("edge query 1", "SELECT 2", "edge"),
     ]
 
-    result = validate_sql_queries(
-        labeled, "AwsDataCatalog", "tpch", "s3://staging"
-    )
+    result = validate_sql_queries(labeled, "AwsDataCatalog", "tpch", "s3://staging")
 
     assert result == [
         {"check": "node query 1", "passed": True, "message": "node ok"},

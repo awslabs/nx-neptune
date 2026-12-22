@@ -70,8 +70,9 @@ async def test_generate_import_end_to_end(client):
         tools = {f.__name__: f for f in self._make_tools(ctx)}
 
         def run(_prompt):
-            tools["generate_import"]("import malware", "AwsDataCatalog", "tpch",
-                                     graph_name="threats")
+            tools["generate_import"](
+                "import malware", "AwsDataCatalog", "tpch", graph_name="threats"
+            )
             return "I mapped the malware table into an import."
 
         return run
@@ -88,8 +89,11 @@ async def test_generate_import_end_to_end(client):
         async with client as c:
             resp = await c.post(
                 "/api/v0/assistant/message",
-                json={"text": "import the malware table", "session_id": "e2e-1",
-                      "page_context": {"page": "import", "project_id": "p1"}},
+                json={
+                    "text": "import the malware table",
+                    "session_id": "e2e-1",
+                    "page_context": {"page": "import", "project_id": "p1"},
+                },
             )
 
     assert resp.status_code == 200
@@ -127,8 +131,11 @@ async def test_navigation_end_to_end(client):
         async with client as c:
             resp = await c.post(
                 "/api/v0/assistant/message",
-                json={"text": "take me to a new import", "session_id": "e2e-2",
-                      "page_context": {"page": "graphs", "project_id": "p1"}},
+                json={
+                    "text": "take me to a new import",
+                    "session_id": "e2e-2",
+                    "page_context": {"page": "graphs", "project_id": "p1"},
+                },
             )
 
     assert resp.status_code == 200
@@ -158,19 +165,27 @@ async def test_discovery_cache_reused_across_turns(client):
             patch.object(assistant_router, "get_bedrock_model", return_value=object())
         )
         stack.enter_context(patch.object(Supervisor, "_build_supervisor", fake_build))
-        disc = stack.enter_context(
-            patch(f"{_ATHENA}.get_schema", return_value=_SCHEMA)
-        )
+        disc = stack.enter_context(patch(f"{_ATHENA}.get_schema", return_value=_SCHEMA))
         stack.enter_context(
             patch.object(ImportDesignerAgent, "_execute_agent", return_value=_DESIGN)
         )
 
         async with client as c:
-            await c.post("/api/v0/assistant/message",
-                         json={"text": "one", "session_id": "e2e-3",
-                               "page_context": {"page": "import", "project_id": "p1"}})
-            await c.post("/api/v0/assistant/message",
-                         json={"text": "two", "session_id": "e2e-3",
-                               "page_context": {"page": "import", "project_id": "p1"}})
+            await c.post(
+                "/api/v0/assistant/message",
+                json={
+                    "text": "one",
+                    "session_id": "e2e-3",
+                    "page_context": {"page": "import", "project_id": "p1"},
+                },
+            )
+            await c.post(
+                "/api/v0/assistant/message",
+                json={
+                    "text": "two",
+                    "session_id": "e2e-3",
+                    "page_context": {"page": "import", "project_id": "p1"},
+                },
+            )
 
     assert disc.call_count == 1  # discovery cached across the two turns

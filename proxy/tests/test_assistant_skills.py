@@ -88,8 +88,16 @@ def test_catalog_cites_runnable_neptune_analytics_procedures():
     # (not just the ones nx-neptune wraps as Python functions), so all of these
     # must be named in the catalog.
     for proc in (
-        "pageRank", "degree", "closenessCentrality", "louvain",
-        "labelPropagation", "bfs", "bellmanFord", "deltaStepping", "wcc", "scc",
+        "pageRank",
+        "degree",
+        "closenessCentrality",
+        "louvain",
+        "labelPropagation",
+        "bfs",
+        "bellmanFord",
+        "deltaStepping",
+        "wcc",
+        "scc",
     ):
         assert proc in CAPABILITY_CATALOG
     # The old "NOT available" gating list was removed with that change.

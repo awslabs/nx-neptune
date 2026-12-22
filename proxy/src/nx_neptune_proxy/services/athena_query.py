@@ -8,6 +8,8 @@ preview endpoint has one execution path: LIMIT-wrap → start query → wait →
 fetch + unpack rows.
 """
 
+from typing import Optional
+
 from nx_neptune.clients.response_utils import get_query_failure_reason, get_query_state
 from nx_neptune.instance_management import (
     _execute_athena_query,
@@ -37,7 +39,7 @@ async def execute_query_rows(
     *,
     catalog: str,
     database: str,
-    limit: int = None,
+    limit: Optional[int] = None,
 ) -> dict:
     """Run a single Athena query and return ``{columns, rows}``.
 

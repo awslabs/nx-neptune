@@ -16,7 +16,10 @@ Strands import so the package stays importable without ``strands-agents``;
 Group D wraps them as ``@tool`` when building the agent.
 """
 
-from nx_neptune_proxy.assistant.aws.credentials import agent_athena_client, agent_s3_client
+from nx_neptune_proxy.assistant.aws.credentials import (
+    agent_athena_client,
+    agent_s3_client,
+)
 from nx_neptune_proxy.assistant.schemas import DiscoveryResult
 from nx_neptune_proxy.config import get_settings
 from nx_neptune_proxy.utils import paginate_aws
@@ -113,9 +116,7 @@ def validate_sql_queries(
             catalog=catalog,
             query_type=query_type,
         )
-        results.append(
-            {"check": label, "passed": r.passed, "message": r.message}
-        )
+        results.append({"check": label, "passed": r.passed, "message": r.message})
     return results
 
 

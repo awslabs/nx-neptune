@@ -5,12 +5,11 @@
 
 The tools only propose; the client performs the navigation or action."""
 
-from typing import Optional
+from typing import Optional, cast
 
-from nx_neptune_proxy.assistant.schemas import ChatAction, JumpAction
+from nx_neptune_proxy.assistant.schemas import ChatAction, JumpAction, JumpKind
 from nx_neptune_proxy.assistant.tools.context import TurnContext
 from nx_neptune_proxy.services.project_store import ProjectStore
-
 
 _JUMP_KINDS = ("new-import", "new-project", "open-projections")
 # Graph actions that change or remove a running graph; the client asks the user
@@ -59,15 +58,21 @@ def make_navigation_tools(ctx: TurnContext) -> list:
             project_id, project_name = match["id"], match["name"]
 
         if kind == "new-project":
-            jump = JumpAction(kind=kind, label="Create a new project")
+            jump = JumpAction(kind=cast(JumpKind, kind), label="Create a new project")
         elif kind == "new-import":
-            label = "Start a new import" + (f" in {project_name}" if project_name else "")
-            jump = JumpAction(kind=kind, label=label, project_id=project_id)
+            label = "Start a new import" + (
+                f" in {project_name}" if project_name else ""
+            )
+            jump = JumpAction(
+                kind=cast(JumpKind, kind), label=label, project_id=project_id
+            )
         else:
             if not project_id:
                 return "Which project? Name one, or open a project first."
             label = f"Open {project_name or 'this project'}'s graphs"
-            jump = JumpAction(kind=kind, label=label, project_id=project_id)
+            jump = JumpAction(
+                kind=cast(JumpKind, kind), label=label, project_id=project_id
+            )
         ctx.jumps.append(jump)
         return f"Proposed navigation: {jump.label}."
 

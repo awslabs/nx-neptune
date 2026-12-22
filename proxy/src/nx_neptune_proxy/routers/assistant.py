@@ -96,14 +96,10 @@ def create_session() -> SessionResponse:
 def post_message(body: MessageRequest) -> AssistantReply:
     supervisor = _get_supervisor(body.model)
     try:
-        return supervisor.handle_message(
-            body.text, body.session_id, body.page_context
-        )
+        return supervisor.handle_message(body.text, body.session_id, body.page_context)
     except Exception as exc:  # surface agent/Bedrock failures as 502
         logger.exception("Assistant turn failed")
-        raise HTTPException(
-            status_code=502, detail=f"Assistant failed: {exc}"
-        ) from exc
+        raise HTTPException(status_code=502, detail=f"Assistant failed: {exc}") from exc
 
 
 @router.get("/models", summary="List selectable assistant models")

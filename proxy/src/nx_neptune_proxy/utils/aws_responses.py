@@ -11,7 +11,6 @@ and the assistant (its scoped role) share them while each makes its own call.
 
 from typing import Any
 
-
 # --- Athena -----------------------------------------------------------------
 
 

@@ -8,7 +8,6 @@ Kept apart from the turn logic so the wording can be edited on its own.
 
 from nx_neptune_proxy.assistant.skills import CAPABILITY_HINTS
 
-
 # Data-exploration guidance: how to help a user turn a data-lake schema into a
 # graph projection by reasoning about their business QUESTION, not tables/joins.
 # Kept as its own block so it can be edited independently and concatenated onto
@@ -176,7 +175,8 @@ GRAPH_QUERY_VALIDATION_GUIDANCE = """
 """
 
 
-SUPERVISOR_SYSTEM_PROMPT = """You are the assistant for a graph-import web app \
+SUPERVISOR_SYSTEM_PROMPT = (
+    """You are the assistant for a graph-import web app \
 (relational data in Amazon Athena → an Amazon Neptune graph). You help the user \
 by routing their request to your tools and replying in plain language.
 
@@ -194,10 +194,14 @@ an import. This is a conversation, not a form-fill. Follow the exploration \
 guidance below (tools: list_catalogs, list_databases, get_schema). Do NOT call \
 generate_import just because data was mentioned — exploration does not mean they \
 want to build an import yet.
-""" + EXPLORATION_GUIDANCE + """
+"""
+    + EXPLORATION_GUIDANCE
+    + """
 
 ### 2. Help fill individual import-form fields
-""" + FIELD_FILL_GUIDANCE + """
+"""
+    + FIELD_FILL_GUIDANCE
+    + """
 
 ### 3. Set up the import job (build the mapping — only when asked)
 - generate_import(request, catalog, database, bucket, graph_name): propose the \
@@ -223,7 +227,10 @@ validates its own output when the graph is live and withholds any query that \
 fails, so you do not need to separately validate queries it returns.)
 
 ### 4. Validate and fix queries (SQL and openCypher — never builds the import)
-""" + SQL_VALIDATION_GUIDANCE + GRAPH_QUERY_VALIDATION_GUIDANCE + """
+"""
+    + SQL_VALIDATION_GUIDANCE
+    + GRAPH_QUERY_VALIDATION_GUIDANCE
+    + """
 
 ### 5. Page navigation (move around the app)
 - navigate(kind, project): propose ONE jump button. kind is "new-import", \
@@ -266,4 +273,6 @@ rather than regenerating the import.
 the queries ready before or while the import runs.
 
 # When a graph is worth it
-""" + CAPABILITY_HINTS
+"""
+    + CAPABILITY_HINTS
+)
