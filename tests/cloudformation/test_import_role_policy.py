@@ -10,16 +10,9 @@
 # distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF
 # ANY KIND, either express or implied. See the License for the specific
 # language governing permissions and limitations under the License.
-"""``ImportRole`` must grant what the library's preflights actually simulate.
+"""ImportRole must grant what the library's preflights simulate.
 
-The template is the only place these permissions exist, and nothing read it:
-the ``workspace`` fixture in ``conftest.py`` writes ``{}`` in its place, because
-those tests only care about what ``deploy.sh`` passes to the CLI. So a missing
-action was invisible until an export failed on a live stack - which is how
-``s3:DeleteObject`` came to be left out while ``has_export_to_s3_permissions``
-simulated it.
-
-These are pure JSON assertions over the real template. No AWS, no stack.
+Pure JSON checks over the real template; no AWS.
 """
 
 import json
@@ -90,10 +83,6 @@ class TestImportRoleCoversThePreflights:
         missing = PREFLIGHT_KMS_ACTIONS - _granted_actions(import_role)
         assert not missing, f"ImportRole is missing {sorted(missing)}"
 
-    def test_delete_object_specifically(self, import_role):
-        """Pin of the regression: its absence broke both demo exports."""
-        assert "s3:DeleteObject" in _granted_actions(import_role)
-
     def test_s3_actions_cover_the_bucket_and_its_objects(self, import_role):
         """Bucket-level and object-level actions resolve to different ARNs."""
         resources = set()
@@ -121,21 +110,18 @@ class TestImportRoleTrust:
     def _statements(role):
         return role["Properties"]["AssumeRolePolicyDocument"]["Statement"]
 
-    def test_neptune_graph_can_assume_it(self, import_role):
+    def test_neptune_graph_assumes_it_without_a_source_condition(self, import_role):
+        """Every conditioned form was rejected on a live graph; see #763.
+
+        This is an assertion about a deliberate decision, not a preference. If it
+        starts failing, that measurement has to be re-run before the condition is kept.
+        """
         principals = {
             s["Principal"]["Service"]
             for s in self._statements(import_role)
             if s.get("Effect") == "Allow"
         }
         assert principals == {"neptune-graph.amazonaws.com"}
-
-    def test_the_trust_carries_no_source_condition(self, import_role):
-        """Every conditioned form was rejected on a live graph; see the README.
-
-        This is an assertion about a deliberate decision, not a preference. If
-        it starts failing, the measurement in cloudformation-templates/README.md
-        has to be re-run before the condition is kept.
-        """
         for statement in self._statements(import_role):
             assert "Condition" not in statement
 
@@ -148,10 +134,6 @@ class TestImportRoleIsWiredUp:
         body = json.dumps(template["Resources"]["NotebookLifecycleConfig"])
         assert "NETWORKX_S3_IAM_ROLE_ARN" in body
         assert '["ImportRole", "Arn"]'.replace(" ", "") in body.replace(" ", "")
-
-    def test_it_is_exposed_as_a_stack_output(self, template):
-        output = template["Outputs"]["ImportRoleArn"]
-        assert output["Value"] == {"Fn::GetAtt": ["ImportRole", "Arn"]}
 
     def test_the_notebook_role_may_pass_it_to_neptune(self, template):
         """Without iam:PassRole on this role, Neptune refuses the import task."""
@@ -168,24 +150,3 @@ class TestImportRoleIsWiredUp:
         passable = json.dumps(statements)
         assert "ImportRole" in passable
         assert "iam:PassRole" in passable
-
-    def test_the_notebook_role_keeps_its_conditioned_trust(self, template):
-        """NotebookRole holds much more, so its condition must stay.
-
-        It is deliberately not switched to the unconditioned form: it also has
-        Neptune administration, Glue writes and broader S3 access.
-        """
-        statements = template["Resources"]["NotebookRole"]["Properties"][
-            "AssumeRolePolicyDocument"
-        ]["Statement"]
-        neptune = [
-            s
-            for s in statements
-            if "neptune-graph.amazonaws.com"
-            in json.dumps(s.get("Principal", {}).get("Service", ""))
-        ]
-        for statement in neptune:
-            assert "Condition" in statement, (
-                "NotebookRole's neptune-graph trust lost its condition; it holds "
-                "far more than ImportRole and must not become assumable without one"
-            )

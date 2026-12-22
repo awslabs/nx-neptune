@@ -592,7 +592,7 @@
       "Value": { "Ref": "StagingBucket" }
     },
     "ImportRoleArn": {
-      "Description": "Role Neptune Analytics assumes for S3 import and export. Its trust is unconditioned because the service does not satisfy aws:SourceAccount or aws:SourceArn.",
+      "Description": "Role Neptune Analytics assumes for S3 import and export. Its trust has no aws:SourceAccount or aws:SourceArn condition (see #763).",
       "Value": { "Fn::GetAtt": ["ImportRole", "Arn"] }
     }
   }
