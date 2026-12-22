@@ -116,7 +116,7 @@ describe("Import action reasons", () => {
   });
 
   it("tells the user to add a query when there are none", async () => {
-    api.getQueries.mockResolvedValue({ node_queries: [], edge_queries: [] });
+    api.getQueries.mockResolvedValue({ node_queries: [], edge_queries: [], graph_queries: [] });
 
     await renderImport();
 
@@ -131,7 +131,7 @@ describe("Import action reasons", () => {
   });
 
   it("gives Preview and Execute the same reason when neither can run", async () => {
-    api.getQueries.mockResolvedValue({ node_queries: [], edge_queries: [] });
+    api.getQueries.mockResolvedValue({ node_queries: [], edge_queries: [], graph_queries: [] });
 
     await renderImport();
 
@@ -151,6 +151,7 @@ describe("Import action reasons", () => {
     api.getQueries.mockResolvedValue({
       node_queries: [{ id: "n1", sql: "SELECT 1", position: 0 }],
       edge_queries: [],
+      graph_queries: [],
     });
 
     await renderImport();
@@ -204,7 +205,7 @@ describe("Import vector dimension", () => {
     api.buckets.mockResolvedValue({ buckets: ["bucket"] });
     api.projects.mockResolvedValue([{ id: "proj-1", name: "P", status: "active" }]);
     api.saveQueries.mockResolvedValue({});
-    api.getQueries.mockResolvedValue({ node_queries: [], edge_queries: [] });
+    api.getQueries.mockResolvedValue({ node_queries: [], edge_queries: [], graph_queries: [] });
     loadProjection();
   });
 
@@ -302,6 +303,7 @@ describe("Import vector dimension", () => {
     api.getQueries.mockResolvedValue({
       node_queries: [{ id: "n1", sql: "SELECT 1", position: 0 }],
       edge_queries: [],
+      graph_queries: [],
     });
     await renderImport();
 
