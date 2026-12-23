@@ -1,0 +1,34 @@
+# Advisories accepted for now, read by `make audit` via
+# scripts/pip_audit_ignore.py.
+#
+# THIS FILE IS EMPTY ON PURPOSE. It exists so that an advisory with no fixed
+# release does not turn every pull request red with no way to clear it except
+# editing the Makefile. Reach for it only when there is genuinely nothing to
+# upgrade to.
+#
+# Format, one per line:
+#
+#   <VULN-ID>  expires=YYYY-MM-DD  owner=<github handle>  <why this is accepted>
+#
+# For example:
+#
+#   PYSEC-0000-1  expires=2027-01-31  owner=octocat  No fixed release; the
+#   affected code path is not reachable from the proxy. Re-check at expiry.
+#
+# Rules the tooling enforces:
+#
+#   - Every entry needs expires= and owner=, plus a reason. A malformed entry
+#     fails the build rather than being skipped.
+#   - An expired entry FAILS `make audit`. That is the point: an ignore is a
+#     decision to revisit, not a permanent exemption. Renewing is a one-line
+#     change and a fresh look at the advisory.
+#
+# Before adding an entry, check whether the dependency can simply be upgraded.
+# That is how the starlette advisories were handled: fastapi was bumped so the
+# transitive pin moved to a fixed release, rather than suppressing 14 findings
+# against the component most exposed to the network.
+#
+# A secret found in git history is a DIFFERENT problem and does not belong here.
+# Revoke it, then use gitleaks' own .gitleaksignore by fingerprint. A leaked
+# credential in a public repository is reported through the internal security
+# process, never through the issue tracker.

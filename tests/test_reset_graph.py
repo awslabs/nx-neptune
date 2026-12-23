@@ -34,7 +34,7 @@ async def test_reset_graph_success():
                 "content-length": "391",
                 "connection": "keep-alive",
                 "x-amzn-requestid": "cf920a09-bfc4-4b02-8f98-5f836a46093f",
-                "x-amz-apigw-id": "JjSP-FwHvHcEXPQ=",
+                "x-amz-apigw-id": "test_api_id",
                 "x-amzn-trace-id": "Root=1-680aca65-35900b60338bc10a1dd5e419",
             },
             "RetryAttempts": 0,
