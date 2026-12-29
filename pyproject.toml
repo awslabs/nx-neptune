@@ -111,6 +111,8 @@ max-complexity = 12
 max-line-length = 127
 extend-ignore = ['E203','F401','F403','W503', 'C901']
 # C901 to suppress lengthy API signature on algorithms
+# The procedure catalog is a markdown table inside a prompt string.
+per-file-ignores = ['proxy/src/nx_neptune_proxy/assistant/skills/__init__.py:E501']
 
 [tool.black]
 target-version = ['py311', 'py312', 'py313']

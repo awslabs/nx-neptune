@@ -4,6 +4,14 @@ Changelog
 Unreleased
 ----------
 
+### Added
+
+- `ClientFactory(session=...)` creates every client from the given
+  `boto3.Session`, and `ClientFactory.from_role(role_arn, ...)` returns a factory
+  whose clients assume that role, renewing the credentials before they expire.
+  Both return a new factory with its own client cache. `ClientFactory()` with no
+  arguments is unchanged and still returns the shared default.
+
 ### Behaviour changes
 
 `SessionManager` cleanup on context exit changed. These affect existing users:

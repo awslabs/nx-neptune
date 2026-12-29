@@ -39,6 +39,7 @@ let SEARCH_PARAMS: [URLSearchParams, () => void] = [
 
 vi.mock("react-router", () => ({
   useSearchParams: () => SEARCH_PARAMS,
+  useNavigate: () => vi.fn(),
 }));
 
 vi.mock("../api", () => ({
@@ -81,7 +82,12 @@ const PROJECTION = {
 async function renderImport() {
   vi.resetModules();
   const { Import } = await import("./Import");
-  const result = render(<Import />);
+  const { AssistantProvider } = await import("../assistant/context");
+  const result = render(
+    <AssistantProvider>
+      <Import />
+    </AssistantProvider>,
+  );
   // Import fires config, catalogs, databases, buckets, projects, list, get and
   // getQueries on mount. Without settling them here, the ones no assertion
   // waits on resolve after the test body ends.
@@ -110,7 +116,7 @@ describe("Import action reasons", () => {
   });
 
   it("tells the user to add a query when there are none", async () => {
-    api.getQueries.mockResolvedValue({ node_queries: [], edge_queries: [] });
+    api.getQueries.mockResolvedValue({ node_queries: [], edge_queries: [], graph_queries: [] });
 
     await renderImport();
 
@@ -125,7 +131,7 @@ describe("Import action reasons", () => {
   });
 
   it("gives Preview and Execute the same reason when neither can run", async () => {
-    api.getQueries.mockResolvedValue({ node_queries: [], edge_queries: [] });
+    api.getQueries.mockResolvedValue({ node_queries: [], edge_queries: [], graph_queries: [] });
 
     await renderImport();
 
@@ -145,6 +151,7 @@ describe("Import action reasons", () => {
     api.getQueries.mockResolvedValue({
       node_queries: [{ id: "n1", sql: "SELECT 1", position: 0 }],
       edge_queries: [],
+      graph_queries: [],
     });
 
     await renderImport();
@@ -198,7 +205,7 @@ describe("Import vector dimension", () => {
     api.buckets.mockResolvedValue({ buckets: ["bucket"] });
     api.projects.mockResolvedValue([{ id: "proj-1", name: "P", status: "active" }]);
     api.saveQueries.mockResolvedValue({});
-    api.getQueries.mockResolvedValue({ node_queries: [], edge_queries: [] });
+    api.getQueries.mockResolvedValue({ node_queries: [], edge_queries: [], graph_queries: [] });
     loadProjection();
   });
 
@@ -234,7 +241,12 @@ describe("Import vector dimension", () => {
       // Start a new import: a project, no projection.
       SEARCH_PARAMS = [new URLSearchParams("?project=proj-1"), () => {}];
       const { Import } = await import("./Import");
-      rerender(<Import />);
+      const { AssistantProvider } = await import("../assistant/context");
+      rerender(
+        <AssistantProvider>
+          <Import />
+        </AssistantProvider>,
+      );
       await settleRequests();
 
       const toggle = screen.getByRole("button", { name: /Optional Configuration/ });
@@ -291,6 +303,7 @@ describe("Import vector dimension", () => {
     api.getQueries.mockResolvedValue({
       node_queries: [{ id: "n1", sql: "SELECT 1", position: 0 }],
       edge_queries: [],
+      graph_queries: [],
     });
     await renderImport();
 
@@ -302,7 +315,7 @@ describe("Import vector dimension", () => {
   });
 
   it("locks the field once the projection has a graph", async () => {
-    loadProjection({ graph_id: "g-abc", vector_dimension: 1536, status: "complete" });
+    loadProjection({ graph_id: "g-abc", vector_dimension: 1536, status: "failed" });
 
     await renderImport();
 
