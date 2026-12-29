@@ -54,7 +54,7 @@ developer = [
 test = [
     # <9.2: pytest 9.2 breaks pytest-xdist's --dist loadgroup (pytest#15303, xdist#1386).
     # Remove the cap once a pytest-xdist release includes the fix.
-    'pytest>=7.2,<9.2',
+    'pytest>=7.2,<9.3',
     'pytest-asyncio>=0.26.0',
     'pytest-xdist>=3.5',
     'pytest-order>=1.4.0',
