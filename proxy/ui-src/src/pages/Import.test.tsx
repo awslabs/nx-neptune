@@ -25,6 +25,7 @@ const api = {
   status: vi.fn(),
   projects: vi.fn(),
   execute: vi.fn(),
+  preview: vi.fn(),
 };
 
 // A STABLE tuple, deliberately. Returning `new URLSearchParams()` from the mock
@@ -57,7 +58,7 @@ vi.mock("../api", () => ({
     status: (...a: unknown[]) => api.status(...a),
     create: vi.fn(),
     execute: (...a: unknown[]) => api.execute(...a),
-    preview: vi.fn(),
+    preview: (...a: unknown[]) => api.preview(...a),
     translate: vi.fn(),
     validate: vi.fn(),
     validateQuery: vi.fn(),
@@ -164,6 +165,29 @@ describe("Import action reasons", () => {
   // at the call site is invisible to every test here. An attempt to drive
   // Execute and assert mid-import did not reach a polling state in jsdom and
   // was removed rather than left passing vacuously.
+});
+
+describe("Import preview table", () => {
+  it("keeps a long value whole, on one line, with the full value on hover", async () => {
+    // The cell is cut with "..." by CSS only, so its text must stay complete.
+    const long = "word ".repeat(200).trim();
+    api.getQueries.mockResolvedValue({
+      node_queries: [{ id: "n1", sql: "SELECT 1", position: 0 }],
+      edge_queries: [],
+    });
+    api.preview.mockResolvedValue({
+      results: [{ columns: ["~id", "description"], rows: [["1", long]] }],
+    });
+
+    await renderImport();
+    const preview = await waitFor(() => screen.getByRole("button", { name: /Preview/ }));
+    await waitFor(() => expect(preview).toBeEnabled());
+    await userEvent.click(preview);
+
+    const cell = await screen.findByTitle(long);
+    expect(cell).toHaveTextContent(long);
+    expect(cell).toHaveClass("whitespace-nowrap", "text-ellipsis");
+  });
 });
 
 describe("Import vector dimension", () => {
