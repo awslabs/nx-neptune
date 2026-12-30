@@ -9,6 +9,7 @@ import { Projects } from "./pages/Projects";
 import { Landing } from "./pages/Landing";
 import { useKeyboard } from "./hooks/useKeyboard";
 import { tokenStatus, TOKEN_EXPIRED_MESSAGE } from "./api";
+import { ErrorAlert } from "./components/ui";
 
 export default function App() {
   const [collapsed, setCollapsed] = useState(false);
@@ -28,10 +29,10 @@ export default function App() {
       <Sidebar collapsed={collapsed} onToggle={() => setCollapsed(c => !c)} />
       <main className="flex-1 overflow-auto p-6">
         {tokenExpired && (
-          <div role="alert" className="mb-4 flex items-start gap-3 rounded-lg border border-red-200 bg-red-50 p-3">
-            <AlertTriangle aria-hidden="true" className="mt-0.5 h-4 w-4 flex-shrink-0 text-red-600" />
-            <p className="text-sm text-red-700">{TOKEN_EXPIRED_MESSAGE}</p>
-          </div>
+          <ErrorAlert className="mb-4 gap-x-3 p-3">
+            <AlertTriangle aria-hidden="true" />
+            <p>{TOKEN_EXPIRED_MESSAGE}</p>
+          </ErrorAlert>
         )}
         <Routes>
           <Route path="/" element={<Landing />} />

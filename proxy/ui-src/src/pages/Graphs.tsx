@@ -1,6 +1,8 @@
 import { useEffect, useState, useCallback, useRef } from "react";
 import { metadata, graphActions, Inflight } from "../api";
-import { Card, RefreshButton } from "../components/ui";
+import { Card, RefreshButton, ErrorAlert } from "../components/ui";
+import { AlertAction, AlertTitle } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
 import {
   TRANSIENT_POLL_MS,
   graphActionBlockedReason,
@@ -161,16 +163,16 @@ export function Graphs() {
 
       {/* Error Alerts */}
       {alerts.map((alert) => (
-        <div key={alert.graphId} className="flex items-start gap-3 rounded-lg border border-red-200 bg-red-50 p-3">
-          <AlertTriangle className="mt-0.5 h-4 w-4 flex-shrink-0 text-red-600" />
-          <div className="flex-1 text-sm">
-            <p className="font-medium text-red-800">Action failed on {alert.graphName}</p>
-            <p className="text-red-700">{alert.message}</p>
-          </div>
-          <button onClick={() => dismissAlert(alert.graphId)} className="text-red-400 hover:text-red-600">
-            <X className="h-4 w-4" />
-          </button>
-        </div>
+        <ErrorAlert key={alert.graphId} className="gap-x-3 p-3">
+          <AlertTriangle />
+          <AlertTitle className="text-red-800">Action failed on {alert.graphName}</AlertTitle>
+          <p className="col-start-2">{alert.message}</p>
+          <AlertAction className="top-3 right-3">
+            <button onClick={() => dismissAlert(alert.graphId)} className="text-red-400 hover:text-red-600">
+              <X className="h-4 w-4" />
+            </button>
+          </AlertAction>
+        </ErrorAlert>
       ))}
 
       {loadError && graphs.length === 0 ? (
@@ -228,9 +230,9 @@ export function Graphs() {
                     <td className="px-4 py-3">{s ? s.numNodes.toLocaleString() : "—"}</td>
                     <td className="px-4 py-3">{s ? s.numEdges.toLocaleString() : "—"}</td>
                     <td className="px-4 py-3">
-                      <span className={`inline-flex rounded-full px-2 py-0.5 text-xs font-medium ${statusStyle(g.status)}`}>
+                      <Badge variant="secondary" className={statusStyle(g.status)}>
                         {g.status}
-                      </span>
+                      </Badge>
                     </td>
                     <td className="px-4 py-3">
                       <div className="flex gap-1">
