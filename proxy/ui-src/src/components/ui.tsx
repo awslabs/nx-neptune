@@ -49,8 +49,20 @@ export function Button({
   asChild?: boolean;
 }) {
   // size "lg" (h-9) keeps the 36px height the pages were laid out for.
-  return <ShadcnButton variant={buttonVariant[variant]} size={size} {...props} />;
+  return (
+    <ShadcnButton
+      variant={buttonVariant[variant]}
+      size={size}
+      {...props}
+      className={cn(KEEP_DISABLED_TITLE, props.className)}
+    />
+  );
 }
+
+// shadcn's Button sets disabled:pointer-events-none, so a disabled button's
+// `title` (why it is blocked, see util/blocked.ts) never shows on hover. A
+// disabled button still fires no click, so taking hover events back is safe.
+const KEEP_DISABLED_TITLE = "disabled:pointer-events-auto disabled:cursor-not-allowed";
 
 // The color an icon button turns on hover, by what it does.
 const iconTone = {
@@ -75,7 +87,10 @@ export function IconButton({
       size="icon-xs"
       className={cn(
         "text-muted-foreground disabled:opacity-30 [&_svg:not([class*='size-'])]:size-4",
+        KEEP_DISABLED_TITLE,
         iconTone[tone],
+        // No hover tint on a disabled button: it is not clickable.
+        "disabled:hover:bg-transparent disabled:hover:text-muted-foreground",
         className,
       )}
       {...props}
