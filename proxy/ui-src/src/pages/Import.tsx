@@ -1,7 +1,7 @@
-import { useEffect, useState, useCallback, useRef } from "react";
+import { useEffect, useMemo, useState, useCallback, useRef } from "react";
 import { useSearchParams } from "react-router";
 import { metadata, projection, projectApi, type Projection, type ProjectionStatus, type Project, type NodeQueryInput, type EdgeQueryInput } from "../api";
-import { Button, Select, ProgressBar, Card, RefreshButton, ErrorAlert, Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../components/ui";
+import { SearchSelect, Button, Select, ProgressBar, Card, RefreshButton, ErrorAlert, Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../components/ui";
 import { executeBlockedReason, previewBlockedReason } from "../util/blocked";
 import { Play, CheckCircle, Eye, Wand2, ChevronRight, Plus, Trash2, AlertTriangle, Info } from "lucide-react";
 
@@ -63,6 +63,10 @@ export function Import() {
   const [catalogs, setCatalogs] = useState<{ name: string; status: string }[]>([]);
   const [databases, setDatabases] = useState<string[]>([]);
   const [buckets, setBuckets] = useState<string[]>([]);
+  const [bucketsLoading, setBucketsLoading] = useState(true);
+  const [bucketsError, setBucketsError] = useState<string | null>(null);
+  // Built once per list, not on every render: the list can be long.
+  const bucketItems = useMemo(() => buckets.map((b) => `s3://${b}/`), [buckets]);
   const [sessionSizes, setSessionSizes] = useState<number[]>([]);
   // Shown until the proxy reports the sizes it supports, and kept if it cannot.
   const [memorySizes, setMemorySizes] = useState<number[]>(DEFAULT_MEMORY_SIZES);
@@ -124,7 +128,10 @@ export function Import() {
   // --- Load metadata ---
   useEffect(() => {
     metadata.catalogs().then((d) => setCatalogs(d.catalogs));
-    metadata.buckets().then((d) => setBuckets(d.buckets));
+    metadata.buckets()
+      .then((d) => setBuckets(d.buckets))
+      .catch((e) => setBucketsError(`Could not load buckets: ${e.message}`))
+      .finally(() => setBucketsLoading(false));
     metadata.config().then((c) => {
       setGraphPrefix(c.graph_prefix);
       // An older proxy does not send the size lists; keep the defaults then.
@@ -585,24 +592,38 @@ export function Import() {
                 {catalogs.map((c) => <option key={c.name} value={c.name}>{c.name}</option>)}
               </Select>
             </label>
-            <label className="space-y-1">
-              <span className="text-sm font-medium text-gray-700">Database</span>
-              <Select value={database} onChange={(e) => setDatabase(e.target.value)} disabled={dbLoading} aria-invalid={!!dbError} aria-describedby="database-error">
-                <option value="">{dbLoading ? "Loading..." : "Select database..."}</option>
-                {databases.map((db) => <option key={db} value={db}>{db}</option>)}
-              </Select>
+            <div className="space-y-1">
+              <label htmlFor="database" className="block text-sm font-medium text-gray-700">Database</label>
+              <SearchSelect
+                id="database"
+                value={database}
+                onValueChange={setDatabase}
+                items={databases}
+                placeholder={dbLoading ? "Loading..." : "Select database..."}
+                disabled={dbLoading}
+                aria-invalid={!!dbError}
+                aria-describedby="database-error"
+              />
               <span id="database-error" className="text-xs text-red-600" aria-live="polite">{dbError}</span>
-            </label>
+            </div>
           </div>
 
           <div className="grid grid-cols-3 gap-4">
-            <label className="space-y-1">
-              <span className="text-sm font-medium text-gray-700">S3 Staging Bucket</span>
-              <Select value={bucket} onChange={(e) => setBucket(e.target.value)}>
-                <option value="">Select bucket...</option>
-                {buckets.map((b) => <option key={b} value={`s3://${b}/`}>s3://{b}/</option>)}
-              </Select>
-            </label>
+            <div className="space-y-1">
+              <label htmlFor="staging-bucket" className="block text-sm font-medium text-gray-700">S3 Staging Bucket</label>
+              <SearchSelect
+                id="staging-bucket"
+                value={bucket}
+                onValueChange={setBucket}
+                items={bucketItems}
+                placeholder={bucketsLoading ? "Loading..." : "Select bucket..."}
+                disabled={bucketsLoading}
+                emptyText={buckets.length === 0 ? "No buckets found" : "No matches"}
+                aria-invalid={!!bucketsError}
+                aria-describedby="bucket-error"
+              />
+              <span id="bucket-error" className="text-xs text-red-600" aria-live="polite">{bucketsError}</span>
+            </div>
             <label className="space-y-1">
               <span className="flex items-center gap-1 text-sm font-medium text-gray-700">
                 Memory (NCU)
@@ -868,7 +889,7 @@ export function Import() {
                     <TableBody>
                       {result.rows.map((row, ri) => (
                         <TableRow key={ri}>
-                          {/* One line per cell so long values don't make tall rows; full value on hover. */}
+                          {/* One line per cell: a long value (a description, an embedding) would otherwise make its row very tall. The full value shows on hover. */}
                           {row.map((cell, ci) => <TableCell key={ci} title={cell} className="max-w-xs overflow-hidden px-3 py-2 text-ellipsis whitespace-nowrap">{cell}</TableCell>)}
                         </TableRow>
                       ))}
