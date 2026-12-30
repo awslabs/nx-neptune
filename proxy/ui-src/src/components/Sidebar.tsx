@@ -3,6 +3,7 @@ import { NavLink, useLocation, useNavigate } from "react-router";
 import { Network, PanelLeftClose, PanelLeftOpen, ChevronDown, ChevronRight, Circle, Plus, Trash2, Upload } from "lucide-react";
 import { clsx } from "clsx";
 import { projectApi, projection, type Project, type Projection } from "../api";
+import { useConfirm } from "./confirm";
 
 const statusColor: Record<string, string> = {
   complete: "text-green-500",
@@ -20,6 +21,7 @@ export function Sidebar({ collapsed, onToggle }: { collapsed: boolean; onToggle:
   const importDropdownRef = useRef<HTMLDivElement>(null);
   const location = useLocation();
   const navigate = useNavigate();
+  const confirm = useConfirm();
 
   // Auto-expand the active project from URL
   useEffect(() => {
@@ -189,7 +191,7 @@ export function Sidebar({ collapsed, onToggle }: { collapsed: boolean; onToggle:
                         <button
                           onClick={async (e) => {
                             e.stopPropagation();
-                            if (!confirm(`Delete project "${proj.name}" and all its graphs? This cannot be undone.`)) return;
+                            if (!(await confirm({ title: `Delete project "${proj.name}" and all its graphs?`, description: "This cannot be undone.", confirmLabel: "Delete", destructive: true }))) return;
                             await projectApi.delete(proj.id);
                             loadProjects();
                             if (location.search.includes(proj.id)) navigate("/");

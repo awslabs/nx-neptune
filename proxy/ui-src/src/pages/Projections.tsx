@@ -4,6 +4,7 @@ import { projection, metadata, projectApi, graphActions, type Projection, type P
 import { Card, Button, IconButton, SectionToggle, RefreshButton, ProgressBar, ErrorAlert, Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../components/ui";
 import { AlertAction, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
+import { useConfirm } from "../components/confirm";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -126,8 +127,13 @@ export function Projections() {
     }
   }, [selected?.graph_id, graphStatuses]);
 
+  const confirm = useConfirm();
+
   async function performGraphAction(graphId: string, action: string, graphName: string) {
-    if (action === "stop" && !confirm(`Stop graph ${graphName}? It will become unavailable until restarted.`)) return;
+    if (
+      action === "stop" &&
+      !(await confirm({ title: `Stop graph ${graphName}?`, description: "It will become unavailable until restarted.", confirmLabel: "Stop" }))
+    ) return;
     try {
       await graphActions.perform(graphId, action);
       load();
@@ -137,7 +143,7 @@ export function Projections() {
   }
 
   async function archiveProjection(sessionId: string, name: string) {
-    if (!confirm(`Delete graph for "${name}"? The projection config will be preserved.`)) return;
+    if (!(await confirm({ title: `Delete graph for "${name}"?`, description: "The projection config will be preserved.", confirmLabel: "Delete graph", destructive: true }))) return;
     try {
       await projection.deleteGraph(sessionId);
       load();
@@ -148,7 +154,7 @@ export function Projections() {
   }
 
   async function purgeProjection(sessionId: string, name: string) {
-    if (!confirm(`Delete projection "${name}"? This cannot be undone.`)) return;
+    if (!(await confirm({ title: `Delete projection "${name}"?`, description: "This cannot be undone.", confirmLabel: "Delete", destructive: true }))) return;
     try {
       await projection.delete(sessionId);
       if (selected?.id === sessionId) setSelected(null);
