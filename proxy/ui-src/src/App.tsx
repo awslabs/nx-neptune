@@ -1,4 +1,4 @@
-import { useState, useMemo, useSyncExternalStore } from "react";
+import { useCallback, useState, useMemo, useSyncExternalStore } from "react";
 import { Routes, Route, Navigate, useNavigate } from "react-router";
 import { AlertTriangle } from "lucide-react";
 import { AppSidebar } from "./components/Sidebar";
@@ -14,16 +14,35 @@ import { ConfirmProvider } from "./components/confirm";
 import { SidebarInset, SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar";
 import { TooltipProvider } from "@/components/ui/tooltip";
 
+// The cookie shadcn's SidebarProvider writes (ui/sidebar.tsx, SIDEBAR_COOKIE_NAME).
+// Reading it back keeps the panel open or collapsed across reloads.
+const SIDEBAR_COOKIE = "sidebar_state";
+const SIDEBAR_COOKIE_MAX_AGE = 60 * 60 * 24 * 7;
+
+function readSidebarOpen(): boolean {
+  const match = document.cookie.match(new RegExp(`(?:^|; )${SIDEBAR_COOKIE}=(true|false)`));
+  return match ? match[1] === "true" : true;
+}
+
 export default function App() {
   // The sidebar's open state lives here so the `[` shortcut can drive it.
   // shadcn's own Ctrl/Cmd+B shortcut works too.
-  const [open, setOpen] = useState(true);
+  const [open, setOpenState] = useState(readSidebarOpen);
+  // Every path writes the cookie: the provider only writes it for its own
+  // button and shortcut, not for `[`.
+  const setOpen = useCallback((next: boolean | ((o: boolean) => boolean)) => {
+    setOpenState((prev) => {
+      const value = typeof next === "function" ? next(prev) : next;
+      document.cookie = `${SIDEBAR_COOKIE}=${value}; path=/; max-age=${SIDEBAR_COOKIE_MAX_AGE}; SameSite=Lax`;
+      return value;
+    });
+  }, []);
   const navigate = useNavigate();
 
   const handlers = useMemo(() => ({
     "[": () => setOpen(o => !o),
     "r": () => navigate(0),
-  }), [navigate]);
+  }), [navigate, setOpen]);
 
   useKeyboard(handlers);
 

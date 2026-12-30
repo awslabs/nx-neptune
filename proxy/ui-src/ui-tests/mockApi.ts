@@ -177,6 +177,16 @@ export async function createMockApi(page: Page, overrides: Partial<MockState> = 
 
     // --- projects ---
     if (method === "GET" && path === "/project") return json(route, state.projects);
+    if (method === "POST" && path === "/project/import") {
+      const project: MockProject = {
+        id: `p${state.projects.length + 1}`,
+        name: body?.project?.name ?? "Imported",
+        status: "active",
+        created_at: CREATED_AT,
+      };
+      state.projects.push(project);
+      return json(route, { imported: { id: project.id, name: project.name } });
+    }
     if (method === "POST" && path === "/project") {
       const project: MockProject = {
         id: `p${state.projects.length + 1}`,

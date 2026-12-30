@@ -194,31 +194,42 @@ export function AppSidebar() {
                     disabled={isDeleting}
                   >
                     <SidebarMenuItem>
-                      <CollapsibleTrigger
-                        className="absolute top-1.5 left-1 z-10 rounded p-1 text-sidebar-foreground/70 hover:text-sidebar-foreground disabled:opacity-50"
-                        aria-label={isOpen ? `Collapse ${proj.name}` : `Expand ${proj.name}`}
-                      >
-                        {isOpen ? <ChevronDown className="h-3 w-3" /> : <ChevronRight className="h-3 w-3" />}
-                      </CollapsibleTrigger>
-                      {isDeleting ? (
-                        <SidebarMenuButton disabled className="pl-7 italic">
-                          <span>{proj.name} (deleting...)</span>
-                        </SidebarMenuButton>
-                      ) : (
-                        <SidebarMenuButton asChild className="pl-7 font-medium">
-                          <NavLink to={`/projections?project=${proj.id}`}>
-                            <span>{proj.name}</span>
-                          </NavLink>
-                        </SidebarMenuButton>
-                      )}
-                      {!isDeleting && (
-                        <SidebarMenuAction showOnHover onClick={() => deleteProject(proj)} title="Delete project" className="hover:text-red-600">
-                          <Trash2 className="h-3 w-3" />
-                        </SidebarMenuAction>
-                      )}
-                      {!isDeleting && projs.length > 0 && (
-                        <SidebarMenuBadge className="group-hover/menu-item:hidden">{projs.length}</SidebarMenuBadge>
-                      )}
+                      {/* The project row on its own (not the sub-list under it), so
+                          hovering a graph row does not show this project's trash. */}
+                      <div className="group/row relative">
+                        <CollapsibleTrigger
+                          className="absolute top-1.5 left-1 z-10 rounded p-1 text-sidebar-foreground/70 hover:text-sidebar-foreground disabled:opacity-50"
+                          aria-label={isOpen ? `Collapse ${proj.name}` : `Expand ${proj.name}`}
+                        >
+                          {isOpen ? <ChevronDown className="h-3 w-3" /> : <ChevronRight className="h-3 w-3" />}
+                        </CollapsibleTrigger>
+                        {isDeleting ? (
+                          <SidebarMenuButton disabled className="pl-7 italic">
+                            <span>{proj.name} (deleting...)</span>
+                          </SidebarMenuButton>
+                        ) : (
+                          <SidebarMenuButton asChild className="pl-7 font-medium">
+                            <NavLink to={`/projections?project=${proj.id}`}>
+                              <span>{proj.name}</span>
+                            </NavLink>
+                          </SidebarMenuButton>
+                        )}
+                        {!isDeleting && (
+                          // Shown on hover or focus of the row. Below md (touch) it always
+                          // shows, so the count hides there instead of drawing under it.
+                          <SidebarMenuAction
+                            onClick={() => deleteProject(proj)}
+                            title="Delete project"
+                            aria-label={`Delete project ${proj.name}`}
+                            className="hover:text-red-600 md:opacity-0 md:group-hover/row:opacity-100 md:group-focus-within/row:opacity-100"
+                          >
+                            <Trash2 className="h-3 w-3" />
+                          </SidebarMenuAction>
+                        )}
+                        {!isDeleting && projs.length > 0 && (
+                          <SidebarMenuBadge className="max-md:hidden group-hover/row:hidden group-focus-within/row:hidden">{projs.length}</SidebarMenuBadge>
+                        )}
+                      </div>
                       <CollapsibleContent>
                         <SidebarMenuSub>
                           {projs.map(p => (
