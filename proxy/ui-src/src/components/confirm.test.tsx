@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { ConfirmProvider, useConfirm } from "./confirm";
 
@@ -60,5 +60,14 @@ describe("useConfirm", () => {
     await userEvent.keyboard("{Escape}");
 
     expect(results).toEqual([false]);
+  });
+
+  it("gives focus back to the button that opened it", async () => {
+    setup();
+    const go = screen.getByText("Go");
+    await userEvent.click(go);
+    await userEvent.click(await screen.findByRole("button", { name: "Cancel" }));
+
+    await waitFor(() => expect(go).toHaveFocus());
   });
 });

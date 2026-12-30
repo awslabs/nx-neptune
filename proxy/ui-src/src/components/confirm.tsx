@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useRef, useState, type ReactNode } from "react";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -31,9 +31,13 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
   // Kept after closing so the text does not blank out during the close animation.
   const [options, setOptions] = useState<ConfirmOptions | null>(null);
   const [resolver, setResolver] = useState<((ok: boolean) => void) | null>(null);
+  // The element that had focus when the prompt opened. The dialog is opened from
+  // state, not a Radix trigger, so Radix has nothing to give focus back to.
+  const returnFocus = useRef<HTMLElement | null>(null);
 
   const confirm = useCallback<ConfirmFn>((opts) => {
     return new Promise<boolean>((resolve) => {
+      returnFocus.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
       setOptions(opts);
       setResolver(() => resolve);
       setOpen(true);
@@ -50,7 +54,18 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
     <ConfirmContext.Provider value={confirm}>
       {children}
       <AlertDialog open={open} onOpenChange={(next) => { if (!next) settle(false); }}>
-        <AlertDialogContent>
+        <AlertDialogContent
+          onCloseAutoFocus={(e) => {
+            // Give focus back to the button that asked, as window.confirm() did.
+            // If it is gone (its row was deleted), leave focus where Radix puts it.
+            const el = returnFocus.current;
+            returnFocus.current = null;
+            if (el?.isConnected) {
+              e.preventDefault();
+              el.focus();
+            }
+          }}
+        >
           <AlertDialogHeader>
             <AlertDialogTitle>{options?.title}</AlertDialogTitle>
             {options?.description && <AlertDialogDescription>{options.description}</AlertDialogDescription>}
