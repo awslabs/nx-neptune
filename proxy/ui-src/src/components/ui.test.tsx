@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
-import { ProgressBar, RefreshButton } from "./ui";
+import { ErrorAlert, ProgressBar, RefreshButton } from "./ui";
 
 describe("RefreshButton", () => {
   it("has an accessible name", () => {
@@ -101,5 +101,20 @@ describe("ProgressBar", () => {
     // shadcn's Progress fills by sliding the indicator: full is translateX(0%).
     const fill = container.querySelector<HTMLElement>('[data-slot="progress-indicator"]');
     expect(fill?.style.transform).toBe("translateX(0%)");
+  });
+});
+
+describe("ErrorAlert", () => {
+  it("is announced as an alert with its text", () => {
+    // Screen readers read a role="alert" box as soon as it appears.
+    render(<ErrorAlert>boom</ErrorAlert>);
+
+    expect(screen.getByRole("alert")).toHaveTextContent("boom");
+  });
+
+  it("passes props through, such as the test id Import relies on", () => {
+    render(<ErrorAlert data-testid="import-error">boom</ErrorAlert>);
+
+    expect(screen.getByTestId("import-error")).toHaveAttribute("role", "alert");
   });
 });

@@ -107,6 +107,23 @@ describe("Graphs action reasons", () => {
   });
 });
 
+describe("Graphs action failure", () => {
+  it("announces the failure as an alert", async () => {
+    perform.mockRejectedValue(new Error("Stop refused"));
+    await renderGraphs();
+    const stop = await screen.findByLabelText("Stop graph");
+    await waitFor(() => expect(stop).not.toBeDisabled());
+
+    await act(async () => {
+      stop.click();
+    });
+
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("Action failed on nxp-demo");
+    expect(alert).toHaveTextContent("Stop refused");
+  });
+});
+
 describe("Graphs table stability", () => {
   it("keeps the table up while refreshing after an action", async () => {
     await renderGraphs();
