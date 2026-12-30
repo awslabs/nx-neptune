@@ -1,4 +1,4 @@
-import { useEffect, useState, useCallback, useRef } from "react";
+import { useEffect, useMemo, useState, useCallback, useRef } from "react";
 import { useSearchParams } from "react-router";
 import { metadata, projection, projectApi, type Projection, type ProjectionStatus, type Project, type NodeQueryInput, type EdgeQueryInput } from "../api";
 import { SearchSelect, Button, Select, ProgressBar, Card, RefreshButton, ErrorAlert, Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../components/ui";
@@ -63,6 +63,10 @@ export function Import() {
   const [catalogs, setCatalogs] = useState<{ name: string; status: string }[]>([]);
   const [databases, setDatabases] = useState<string[]>([]);
   const [buckets, setBuckets] = useState<string[]>([]);
+  const [bucketsLoading, setBucketsLoading] = useState(true);
+  const [bucketsError, setBucketsError] = useState<string | null>(null);
+  // Built once per list, not on every render: the list can be long.
+  const bucketItems = useMemo(() => buckets.map((b) => `s3://${b}/`), [buckets]);
   const [sessionSizes, setSessionSizes] = useState<number[]>([]);
   // Shown until the proxy reports the sizes it supports, and kept if it cannot.
   const [memorySizes, setMemorySizes] = useState<number[]>(DEFAULT_MEMORY_SIZES);
@@ -124,7 +128,10 @@ export function Import() {
   // --- Load metadata ---
   useEffect(() => {
     metadata.catalogs().then((d) => setCatalogs(d.catalogs));
-    metadata.buckets().then((d) => setBuckets(d.buckets));
+    metadata.buckets()
+      .then((d) => setBuckets(d.buckets))
+      .catch((e) => setBucketsError(`Could not load buckets: ${e.message}`))
+      .finally(() => setBucketsLoading(false));
     metadata.config().then((c) => {
       setGraphPrefix(c.graph_prefix);
       // An older proxy does not send the size lists; keep the defaults then.
@@ -586,9 +593,9 @@ export function Import() {
               </Select>
             </label>
             <div className="space-y-1">
-              <span className="block text-sm font-medium text-gray-700">Database</span>
+              <label htmlFor="database" className="block text-sm font-medium text-gray-700">Database</label>
               <SearchSelect
-                aria-label="Database"
+                id="database"
                 value={database}
                 onValueChange={setDatabase}
                 items={databases}
@@ -603,14 +610,19 @@ export function Import() {
 
           <div className="grid grid-cols-3 gap-4">
             <div className="space-y-1">
-              <span className="block text-sm font-medium text-gray-700">S3 Staging Bucket</span>
+              <label htmlFor="staging-bucket" className="block text-sm font-medium text-gray-700">S3 Staging Bucket</label>
               <SearchSelect
-                aria-label="S3 Staging Bucket"
+                id="staging-bucket"
                 value={bucket}
                 onValueChange={setBucket}
-                items={buckets.map((b) => `s3://${b}/`)}
-                placeholder="Select bucket..."
+                items={bucketItems}
+                placeholder={bucketsLoading ? "Loading..." : "Select bucket..."}
+                disabled={bucketsLoading}
+                emptyText={buckets.length === 0 ? "No buckets found" : "No matches"}
+                aria-invalid={!!bucketsError}
+                aria-describedby="bucket-error"
               />
+              <span id="bucket-error" className="text-xs text-red-600" aria-live="polite">{bucketsError}</span>
             </div>
             <label className="space-y-1">
               <span className="flex items-center gap-1 text-sm font-medium text-gray-700">

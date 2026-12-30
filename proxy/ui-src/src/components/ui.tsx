@@ -11,6 +11,9 @@ import {
   ComboboxItem,
   ComboboxList,
 } from "@/components/ui/combobox";
+import { Combobox as ComboboxPrimitive } from "@base-ui/react";
+import { XIcon } from "lucide-react";
+import { InputGroupAddon, InputGroupButton } from "@/components/ui/input-group";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Progress } from "@/components/ui/progress";
 import {
@@ -54,10 +57,16 @@ export function Select({ className, ...props }: Omit<ComponentProps<"select">, "
   );
 }
 
+// The most options a SearchSelect draws at once. An account can have thousands
+// of buckets; typing narrows the list, so only the first matches are drawn.
+const SEARCH_SELECT_LIMIT = 100;
+
 // A select you can type into to filter, for long lists (databases, buckets).
 // `value` is the page's own state: "" shows the placeholder, so a form reset
 // clears it. Picking the clear (x) button sets it back to "".
+// Pass `id` and label it with <label htmlFor={id}>.
 export function SearchSelect({
+  id,
   value,
   onValueChange,
   items,
@@ -67,6 +76,7 @@ export function SearchSelect({
   emptyText = "No matches",
   ...aria
 }: {
+  id?: string;
   value: string;
   onValueChange: (value: string) => void;
   items: string[];
@@ -74,7 +84,6 @@ export function SearchSelect({
   disabled?: boolean;
   className?: string;
   emptyText?: string;
-  "aria-label"?: string;
   "aria-invalid"?: boolean;
   "aria-describedby"?: string;
 }) {
@@ -84,15 +93,30 @@ export function SearchSelect({
       value={value || null}
       onValueChange={(next) => onValueChange((next as string | null) ?? "")}
       disabled={disabled}
+      limit={SEARCH_SELECT_LIMIT}
     >
       <ComboboxInput
+        id={id}
         placeholder={placeholder}
         disabled={disabled}
-        showClear={!!value && !disabled}
         // The height and edge the native selects next to it have.
         className={cn("h-[38px] w-full rounded-md border-gray-300 bg-white shadow-sm", className)}
         {...aria}
-      />
+      >
+        {/* shadcn's own clear button (showClear) has no accessible name, and
+            ui/combobox.tsx does not export it, so it is rebuilt here with one. */}
+        {!!value && !disabled && (
+          <InputGroupAddon align="inline-end">
+            <ComboboxPrimitive.Clear
+              data-slot="combobox-clear"
+              aria-label="Clear"
+              render={<InputGroupButton variant="ghost" size="icon-xs" />}
+            >
+              <XIcon className="pointer-events-none" />
+            </ComboboxPrimitive.Clear>
+          </InputGroupAddon>
+        )}
+      </ComboboxInput>
       <ComboboxContent>
         <ComboboxEmpty>{emptyText}</ComboboxEmpty>
         <ComboboxList>
