@@ -1,7 +1,7 @@
 import { useEffect, useState, useRef } from "react";
 import { useSearchParams, NavLink } from "react-router";
 import { projection, metadata, projectApi, graphActions, type Projection, type Project, type Inflight, type QueriesResponse } from "../api";
-import { Card, Button, RefreshButton, ProgressBar, ErrorAlert } from "../components/ui";
+import { Card, Button, RefreshButton, ProgressBar, ErrorAlert, Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../components/ui";
 import { AlertAction, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import {
@@ -272,21 +272,21 @@ export function Projections() {
 
         {/* Active Projections */}
         <Card className="overflow-hidden p-0">
-          <table className="w-full text-left text-sm">
-            <thead className="border-b bg-gray-50">
-              <tr>
-                <th className="px-4 py-3 font-medium">Name</th>
-                <th className="px-4 py-3 font-medium">Project</th>
-                <th className="px-4 py-3 font-medium">Import Status</th>
-                <th className="px-4 py-3 font-medium">Progress</th>
-                <th className="px-4 py-3 font-medium">Created</th>
-                <th className="px-4 py-3 font-medium">Graph Status</th>
-                <th className="px-4 py-3 font-medium">Actions</th>
-              </tr>
-            </thead>
-            <tbody>
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Name</TableHead>
+                <TableHead>Project</TableHead>
+                <TableHead>Import Status</TableHead>
+                <TableHead>Progress</TableHead>
+                <TableHead>Created</TableHead>
+                <TableHead>Graph Status</TableHead>
+                <TableHead>Actions</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
               {active.length === 0 ? (
-                <tr><td colSpan={7} className="px-4 py-6 text-center text-sm text-gray-500">No active projections</td></tr>
+                <TableRow><TableCell colSpan={7} className="px-4 py-6 text-center text-sm text-gray-500">No active projections</TableCell></TableRow>
               ) : active.map((s) => {
                 const graphStatus = s.graph_id ? graphStatuses.get(s.graph_id) : undefined;
                 const state = s.graph_id ? actionStates[s.graph_id] : undefined;
@@ -311,31 +311,31 @@ export function Projections() {
                 const deleteGraphBlocked = reasonFor("delete-graph");
 
                 return (
-                <tr
+                <TableRow
                   key={s.id}
-                  className={`cursor-pointer border-b last:border-0 hover:bg-gray-50 ${selected?.id === s.id ? "bg-blue-50" : ""}`}
+                  className={`cursor-pointer hover:bg-gray-50 ${selected?.id === s.id ? "bg-blue-50" : ""}`}
                   onClick={() => setSelected(s)}
                   onDoubleClick={() => navigate(`/import?projection=${s.id}`)}
                 >
-                  <td className="px-4 py-3 font-medium">{s.graph_name || s.id.slice(0, 8)}</td>
-                  <td className="px-4 py-3 text-gray-600">{s.project_id ? projects.get(s.project_id)?.name || "—" : "—"}</td>
-                  <td className="px-4 py-3">
+                  <TableCell className="font-medium">{s.graph_name || s.id.slice(0, 8)}</TableCell>
+                  <TableCell className="text-gray-600">{s.project_id ? projects.get(s.project_id)?.name || "—" : "—"}</TableCell>
+                  <TableCell>
                     <Badge variant="secondary" className={statusStyle(s.status)}>{s.status}</Badge>
-                  </td>
-                  <td className="px-4 py-3">
+                  </TableCell>
+                  <TableCell>
                     <ProgressBar
                       value={s.progress}
                       label={s.step_label || s.step || undefined}
                       compact
                     />
-                  </td>
-                  <td className="px-4 py-3 text-gray-500">{new Date(s.created_at).toLocaleString()}</td>
-                  <td className="px-4 py-3">
+                  </TableCell>
+                  <TableCell className="text-gray-500">{new Date(s.created_at).toLocaleString()}</TableCell>
+                  <TableCell>
                     {graphStatus ? (
                       <Badge variant="secondary" className={graphStatusStyle(graphStatus)}>{graphStatus.toLowerCase()}</Badge>
                     ) : <span className="text-gray-400">—</span>}
-                  </td>
-                  <td className="px-4 py-3">
+                  </TableCell>
+                  <TableCell>
                     <div className="flex gap-1">
                       {/* Graph Explorer */}
                       <button
@@ -403,12 +403,12 @@ export function Projections() {
                         </button>
                       )}
                     </div>
-                  </td>
-                </tr>
+                  </TableCell>
+                </TableRow>
                 );
               })}
-            </tbody>
-          </table>
+            </TableBody>
+          </Table>
         </Card>
 
         {/* Archived Projections (collapsible) */}
@@ -423,48 +423,48 @@ export function Projections() {
 
           {archivedOpen && (
             <Card className="mt-2 overflow-hidden p-0">
-              <table className="w-full text-left text-sm">
-                <thead className="border-b bg-gray-50">
-                  <tr>
-                    <th className="px-4 py-3 font-medium">Name</th>
-                    <th className="px-4 py-3 font-medium">Project</th>
-                    <th className="px-4 py-3 font-medium">Import Status</th>
-                    <th className="px-4 py-3 font-medium">Progress</th>
-                    <th className="px-4 py-3 font-medium">Created</th>
-                    <th className="px-4 py-3 font-medium">Graph Status</th>
-                    <th className="px-4 py-3 font-medium">Actions</th>
-                  </tr>
-                </thead>
-                <tbody>
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Name</TableHead>
+                    <TableHead>Project</TableHead>
+                    <TableHead>Import Status</TableHead>
+                    <TableHead>Progress</TableHead>
+                    <TableHead>Created</TableHead>
+                    <TableHead>Graph Status</TableHead>
+                    <TableHead>Actions</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
                   {archived.length === 0 ? (
-                    <tr><td colSpan={7} className="px-4 py-6 text-center text-sm text-gray-500">No archived projections</td></tr>
+                    <TableRow><TableCell colSpan={7} className="px-4 py-6 text-center text-sm text-gray-500">No archived projections</TableCell></TableRow>
                   ) : archived.map((s) => (
-                    <tr
+                    <TableRow
                       key={s.id}
-                      className={`cursor-pointer border-b last:border-0 hover:bg-gray-50 ${selected?.id === s.id ? "bg-blue-50" : ""}`}
+                      className={`cursor-pointer hover:bg-gray-50 ${selected?.id === s.id ? "bg-blue-50" : ""}`}
                       onClick={() => setSelected(s)}
                       onDoubleClick={() => navigate(`/import?projection=${s.id}`)}
                     >
-                      <td className="px-4 py-3 font-medium text-gray-500">{s.graph_name || s.id.slice(0, 8)}</td>
-                      <td className="px-4 py-3 text-gray-500">{s.project_id ? projects.get(s.project_id)?.name || "—" : "—"}</td>
-                      <td className="px-4 py-3">
+                      <TableCell className="font-medium text-gray-500">{s.graph_name || s.id.slice(0, 8)}</TableCell>
+                      <TableCell className="text-gray-500">{s.project_id ? projects.get(s.project_id)?.name || "—" : "—"}</TableCell>
+                      <TableCell>
                         <Badge variant="secondary" className="bg-gray-100 text-gray-600">archived</Badge>
-                      </td>
-                      <td className="px-4 py-3 text-gray-400">—</td>
-                      <td className="px-4 py-3 text-gray-500">{new Date(s.created_at).toLocaleString()}</td>
-                      <td className="px-4 py-3"><span className="text-gray-400">—</span></td>
-                      <td className="px-4 py-3">
+                      </TableCell>
+                      <TableCell className="text-gray-400">—</TableCell>
+                      <TableCell className="text-gray-500">{new Date(s.created_at).toLocaleString()}</TableCell>
+                      <TableCell><span className="text-gray-400">—</span></TableCell>
+                      <TableCell>
                         <button
                           className="rounded-md border border-red-200 px-2 py-1 text-xs font-medium text-red-600 hover:bg-red-50 hover:border-red-300"
                           onClick={(e) => { e.stopPropagation(); purgeProjection(s.id, s.graph_name || s.id.slice(0, 8)); }}
                         >
                           Delete projection job
                         </button>
-                      </td>
-                    </tr>
+                      </TableCell>
+                    </TableRow>
                   ))}
-                </tbody>
-              </table>
+                </TableBody>
+              </Table>
             </Card>
           )}
         </div>

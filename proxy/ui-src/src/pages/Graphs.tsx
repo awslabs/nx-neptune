@@ -1,6 +1,6 @@
 import { useEffect, useState, useCallback, useRef } from "react";
 import { metadata, graphActions, Inflight } from "../api";
-import { Card, RefreshButton, ErrorAlert } from "../components/ui";
+import { Card, RefreshButton, ErrorAlert, Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../components/ui";
 import { AlertAction, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import {
@@ -191,18 +191,18 @@ export function Graphs() {
         <p className="text-sm text-gray-500">No graphs found in this region.</p>
       ) : (
         <Card className="overflow-hidden p-0">
-          <table className="w-full text-left text-sm">
-            <thead className="border-b bg-gray-50">
-              <tr>
-                <th className="px-4 py-3 font-medium">Name</th>
-                <th className="px-4 py-3 font-medium">ID</th>
-                <th className="px-4 py-3 font-medium">Nodes</th>
-                <th className="px-4 py-3 font-medium">Edges</th>
-                <th className="px-4 py-3 font-medium">Status</th>
-                <th className="px-4 py-3 font-medium">Actions</th>
-              </tr>
-            </thead>
-            <tbody>
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Name</TableHead>
+                <TableHead>ID</TableHead>
+                <TableHead>Nodes</TableHead>
+                <TableHead>Edges</TableHead>
+                <TableHead>Status</TableHead>
+                <TableHead>Actions</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
               {graphs.map((g) => {
                 const s = summaries[g.id];
                 const state = actionStates[g.id];
@@ -224,17 +224,17 @@ export function Graphs() {
                 const deleteBlocked = reasonFor("delete");
 
                 return (
-                  <tr key={g.id} className="border-b last:border-0">
-                    <td className="px-4 py-3 font-medium">{g.name}</td>
-                    <td className="px-4 py-3 font-mono text-xs text-gray-600">{g.id}</td>
-                    <td className="px-4 py-3">{s ? s.numNodes.toLocaleString() : "—"}</td>
-                    <td className="px-4 py-3">{s ? s.numEdges.toLocaleString() : "—"}</td>
-                    <td className="px-4 py-3">
+                  <TableRow key={g.id}>
+                    <TableCell className="font-medium">{g.name}</TableCell>
+                    <TableCell className="font-mono text-xs text-gray-600">{g.id}</TableCell>
+                    <TableCell>{s ? s.numNodes.toLocaleString() : "—"}</TableCell>
+                    <TableCell>{s ? s.numEdges.toLocaleString() : "—"}</TableCell>
+                    <TableCell>
                       <Badge variant="secondary" className={statusStyle(g.status)}>
                         {g.status}
                       </Badge>
-                    </td>
-                    <td className="px-4 py-3">
+                    </TableCell>
+                    <TableCell>
                       <div className="flex gap-1">
                         {/* Graph Explorer */}
                         <button
@@ -291,12 +291,12 @@ export function Graphs() {
                           <Trash2 className="h-4 w-4" />
                         </button>
                       </div>
-                    </td>
-                  </tr>
+                    </TableCell>
+                  </TableRow>
                 );
               })}
-            </tbody>
-          </table>
+            </TableBody>
+          </Table>
         </Card>
       )}
     </div>
