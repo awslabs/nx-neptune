@@ -39,6 +39,7 @@ async def run_pipeline(projection: Projection) -> None:
     s3_location = projection.s3_staging_bucket.rstrip("/") + f"/{projection.id}/"  # type: ignore[union-attr]  # noqa: E501
 
     timer = StepTimer()
+    step = "graph_creation"
 
     try:
         projection_service.update(projection.id, status="importing")
@@ -84,6 +85,7 @@ async def run_pipeline(projection: Projection) -> None:
             # Reuse existing graph (retry scenario) — reset data
             graph = existing
             _record_graph(projection.id, graph.graph_id)
+            step = "graph_reset"
             _update(
                 projection.id,
                 step="graph_reset",
@@ -91,16 +93,16 @@ async def run_pipeline(projection: Projection) -> None:
                 progress=25,
             )
             await sm.reset_graph(graph.name)
-            timer.add_step("graph_reset")
         else:
             # Brand new graph — no reset needed
             graph = await sm.create_graph(
                 config={"provisionedMemory": projection.graph_memory_gb},
                 on_created=partial(_record_graph, projection.id),
             )
-            timer.add_step("graph_creation")
+        timer.add_step(step)
 
         # Step 2: Athena query + CSV import
+        step = "athena_import"
         _update(
             projection.id,
             step="athena_import",
@@ -116,7 +118,7 @@ async def run_pipeline(projection: Projection) -> None:
             database=projection.database,
             remove_buckets=True,
         )
-        timer.add_step("athena_import")
+        timer.add_step(step)
         _update(
             projection.id, step="athena_import", label="Import complete", progress=90
         )
@@ -127,6 +129,7 @@ async def run_pipeline(projection: Projection) -> None:
         logger.info("Projection %s pipeline complete:\n%s", projection.id, timer)
 
     except Exception as e:
+        timer.add_step(f"{step} (failed)")
         logger.exception("Projection %s pipeline failed:\n%s", projection.id, timer)
         if hasattr(e, "response"):
             err = e.response.get("Error", {})
