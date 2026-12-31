@@ -85,7 +85,7 @@ A graph session (4 or 8 s-NCU) does not support import tasks. `nx-neptune` loads
 
 ### Import role
 
-Neptune Analytics reads S3 for imports, and writes S3 for exports, using an IAM role that `nx-neptune` passes to it in `StartImportTask`, `CreateGraphUsingImportTask` and `StartExportTask`. With `SessionManager` and the proxy UI, that role is the one you are running as. With the NetworkX backend, it is `s3_iam_role` in `NeptuneConfig` if you set it, otherwise again your own role.
+Neptune Analytics reads S3 for imports, and writes S3 for exports, using an IAM role that `nx-neptune` passes to it in `StartImportTask`, `CreateGraphUsingImportTask` and `StartExportTask`. Both the NetworkX backend and `SessionManager` resolve that role the same way: `s3_iam_role` in `NeptuneConfig` if you set it — which `NETWORKX_S3_IAM_ROLE_ARN` populates — otherwise the role you are running as. This is one role per process; there is no per-session override. The proxy UI runs as its own role.
 
 The import role must:
 
@@ -108,7 +108,7 @@ The role you run as needs these actions on the import role:
 - `iam:GetRole` (required): nx-neptune reads the import role's trust policy before an import or export. Without it the trust check raises and the operation aborts.
 - `iam:SimulatePrincipalPolicy` (optional): nx-neptune uses it to preflight the permissions the operation needs. Without it the preflight logs a warning and is skipped, so a misconfiguration surfaces later as a raw AWS error instead of an early, specific one.
 
-With `SessionManager` and the proxy UI, the role you run as is the import role, so it needs both sets of permissions and the trust statement. IAM Identity Center (SSO) permission-set roles can't have their trust policy edited, so with SSO, assume a separate role that meets these requirements (for example with `aws sts assume-role`) and run nx-neptune with its credentials.
+With the proxy UI, and with `SessionManager` when no import role is configured, the role you run as is the import role, so it needs both sets of permissions and the trust statement. IAM Identity Center (SSO) permission-set roles can't have their trust policy edited, so with SSO, assume a separate role that meets these requirements (for example with `aws sts assume-role`) and run nx-neptune with its credentials.
 
 ### Athena (for data lake integration)
 
@@ -368,7 +368,7 @@ Scoping limits. `"*"` is only required for `neptune-graph:ListGraphs`, since lis
 nx-neptune runs a permission preflight before an operation and stops with an error rather than failing partway through. `instance_management.validate_permissions()` reports the same result without running anything.
 
 :::caution[The preflight needs `iam:SimulatePrincipalPolicy` on your own role]
-It simulates against **the role you run as**, not the import role, which is why `<your-own-role-name>` appears alongside the import role in `CheckImportRole` above. Without it the checks pass vacuously instead of failing, so confirm your logs carry no warning about a skipped permission check.
+**You** hold the permission, which is why `<your-own-role-name>` appears alongside the import role in `CheckImportRole` above. What gets simulated is the principal that performs the action: the S3 and KMS checks run against the import role, since that is what Neptune Analytics assumes to reach the bucket, and the graph checks run against the role you run as, since that is what calls the API. Without the permission the checks pass vacuously instead of failing, so confirm your logs carry no warning about a skipped permission check.
 :::
 
 ## Environment Variables
@@ -376,7 +376,7 @@ It simulates against **the role you run as**, not the import role, which is why 
 | Variable | Purpose |
 |----------|---------|
 | `NETWORKX_GRAPH_ID` | Neptune Analytics graph identifier |
-| `NETWORKX_S3_IAM_ROLE_ARN` | Optional [import role](#import-role) ARN for the NetworkX backend; defaults to the caller identity. Read at `nx_neptune` import time, so set it before starting Jupyter. Does not apply to `SessionManager`, which builds its role from the caller identity |
+| `NETWORKX_S3_IAM_ROLE_ARN` | Optional [import role](#import-role) ARN, used by both the NetworkX backend and `SessionManager`; defaults to the caller identity. Read at `nx_neptune` import time, so set it before starting Jupyter. |
 | `NETWORKX_S3_IMPORT_BUCKET_PATH` | S3 path for imports |
 | `NETWORKX_S3_EXPORT_BUCKET_PATH` | S3 path for exports |
 | `AWS_REGION` | AWS region |
