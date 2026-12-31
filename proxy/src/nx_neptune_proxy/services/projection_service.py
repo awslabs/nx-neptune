@@ -18,15 +18,17 @@ from __future__ import annotations
 
 from typing import List, Optional
 
-from .projection_store import Projection, store as projection_store
-from .query_store import EdgeQuery, NodeQuery, query_store
-from .db import connection
 from nx_neptune.clients.client_factory import ClientFactory
 from nx_neptune.property_graph import (
     AthenaTableMetadata,
     parse_property_graph,
     property_graph_to_sql,
 )
+
+from .db import connection
+from .projection_store import Projection
+from .projection_store import store as projection_store
+from .query_store import EdgeQuery, NodeQuery, query_store
 
 
 class ProjectionNotFound(Exception):

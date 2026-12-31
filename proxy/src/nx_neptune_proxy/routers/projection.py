@@ -33,7 +33,7 @@ from nx_neptune_proxy.routers.schemas import (
     TranslateResponse,
     ValidateResponse,
 )
-from nx_neptune_proxy.services.pipeline import run_pipeline
+from nx_neptune_proxy.services.pipeline import run_pipeline_in_thread
 from nx_neptune_proxy.services.projection_service import (
     ProjectionNotFound,
     projection_service,
@@ -290,7 +290,7 @@ def execute_projection(projection_id: str, background_tasks: BackgroundTasks):
         raise HTTPException(
             status_code=400, detail=f"Missing required fields: {', '.join(missing)}."
         )
-    background_tasks.add_task(run_pipeline, p)
+    background_tasks.add_task(run_pipeline_in_thread, p)
     return {"id": p.id, "status": "accepted"}
 
 
