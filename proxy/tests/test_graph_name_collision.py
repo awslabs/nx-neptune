@@ -15,6 +15,7 @@ the pipeline could adopt and reset an unrelated graph. The fix:
 """
 
 import json
+import logging
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -105,9 +106,12 @@ def _created_graph(graph_id, name=None):
 @pytest.mark.asyncio
 @patch("nx_neptune.clients.client_factory.ClientFactory")
 @patch("nx_neptune.session_manager.SessionManager")
-async def test_first_run_never_adopts_existing_graph(mock_sm_cls, mock_cf, clear_store):
+async def test_first_run_never_adopts_existing_graph(
+    mock_sm_cls, mock_cf, clear_store, caplog
+):
     """With no recorded graph_id, the pipeline must create a new graph and must
     NOT list/adopt an existing graph by prefix."""
+    caplog.set_level(logging.INFO, logger="nx_neptune_proxy.services.pipeline")
     projection = _make_projection()
     assert projection.graph_id is None
 
@@ -126,13 +130,15 @@ async def test_first_run_never_adopts_existing_graph(mock_sm_cls, mock_cf, clear
     # The neptune client is only consulted when a graph_id is recorded.
     mock_cf.return_value.neptune.assert_not_called()
     assert store.get(projection.id).graph_id == "g-new"
+    assert "pipeline complete:\n1. graph_creation: " in caplog.text
+    assert "\n2. athena_import: " in caplog.text
 
 
 @pytest.mark.asyncio
 @patch("nx_neptune.clients.client_factory.ClientFactory")
 @patch("nx_neptune.session_manager.SessionManager")
 async def test_first_run_records_graph_id_when_wait_fails(
-    mock_sm_cls, mock_cf, clear_store
+    mock_sm_cls, mock_cf, clear_store, caplog
 ):
     """If creation is accepted but the wait for AVAILABLE fails, the graph id is
     still recorded, so a retry or project deletion can find the graph."""
@@ -158,6 +164,7 @@ async def test_first_run_records_graph_id_when_wait_fails(
     assert result.graph_id == "g-new"
     assert result.graph_endpoint == "https://g-new.neptune-graph.amazonaws.com"
     sm.import_from_table.assert_not_called()
+    assert "pipeline failed:\n1. graph_creation (failed): " in caplog.text
 
 
 @pytest.mark.asyncio
