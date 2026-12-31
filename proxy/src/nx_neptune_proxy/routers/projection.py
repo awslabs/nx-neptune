@@ -41,7 +41,6 @@ from nx_neptune_proxy.services.projection_service import (
 from nx_neptune_proxy.utils import unpack_query_results
 from nx_neptune_proxy.utils.aws_helper import (
     assert_managed_graph,
-    get_graph_or_exception,
 )
 from nx_neptune_proxy.utils.sanitize import sanitize_error_message
 
@@ -135,6 +134,43 @@ def validate_projection(projection_id: str):
     return {"valid": all(c["passed"] for c in checks), "checks": checks}
 
 
+VECTOR_COLUMN = "embedding:vector"
+
+
+def _check_vector_column(dimension, node_columns: set[str]):
+    """Check the vector dimension and the embedding column agree.
+
+    Only checks the column is present or absent; the values' format and length
+    are the user's to get right.
+    """
+    has_column = VECTOR_COLUMN in node_columns
+    if dimension and not has_column:
+        return {
+            "check": "vector_column",
+            "passed": False,
+            "message": (
+                f"Vector dimension is {dimension}, but no node query returns "
+                f"an '{VECTOR_COLUMN}' column."
+            ),
+        }
+    if not dimension and has_column:
+        return {
+            "check": "vector_column",
+            "passed": False,
+            "message": (
+                f"A node query returns '{VECTOR_COLUMN}', but no vector dimension "
+                "is set. Set one under Optional Configuration."
+            ),
+        }
+    if dimension:
+        return {
+            "check": "vector_column",
+            "passed": True,
+            "message": f"'{VECTOR_COLUMN}' found for vector dimension {dimension}.",
+        }
+    return None
+
+
 @router.post(
     "/{projection_id}/validate-query",
     summary="Validate query only",
@@ -146,6 +182,8 @@ def validate_query(projection_id: str):
     checks = []
 
     queries_to_validate = projection_service.list_labeled_queries(projection_id)
+    node_columns: set[str] = set()
+    node_queries_ok = True
 
     for label, query, query_type in queries_to_validate:
         result = check_athena_query(
@@ -158,6 +196,17 @@ def validate_query(projection_id: str):
         checks.append(
             {"check": label, "passed": result.passed, "message": result.message}
         )
+        if query_type == "node":
+            node_queries_ok = node_queries_ok and result.passed
+            node_columns.update(result.columns or [])
+
+    # Only judge the embedding column once every node query ran, so a failed
+    # query does not also report a missing column.
+    has_nodes = any(t == "node" for _, _, t in queries_to_validate)
+    if has_nodes and node_queries_ok:
+        vector_check = _check_vector_column(p.vector_dimension, node_columns)
+        if vector_check:
+            checks.append(vector_check)
     valid = all(c["passed"] for c in checks) if checks else False
     return {"valid": valid, "checks": checks}
 
@@ -257,13 +306,70 @@ def delete_projection(projection_id: str):
     return {"id": p.id, "status": "deleted"}
 
 
+def _is_not_found(e: object) -> bool:
+    """True if the AWS error says the resource does not exist.
+
+    Anything that is not a well-formed AWS error returns False.
+    """
+    try:
+        return e.response["Error"]["Code"] == "ResourceNotFoundException"  # type: ignore[attr-defined]
+    except (AttributeError, KeyError, TypeError):
+        return False
+
+
+def _mark_archived(projection_id: str) -> None:
+    """Archive the projection and drop its graph reference."""
+    projection_service.update(
+        projection_id,
+        status="archived",
+        graph_id=None,
+        graph_endpoint=None,
+        step=None,
+        step_label=None,
+        progress=0,
+        error=None,
+    )
+
+
+async def _delete_graph(projection_id: str, graph_id: str) -> None:
+    """Delete the Neptune graph, wait until it is gone, then archive the projection."""
+    client = ClientFactory().neptune()
+    try:
+        client.delete_graph(graphIdentifier=graph_id, skipSnapshot=True)
+    except ClientError as e:
+        if not _is_not_found(e):
+            projection_service.update(
+                projection_id, status="failed", error=sanitize_error_message(str(e))
+            )
+            return
+    # Poll until gone
+    for _ in range(60):
+        await asyncio.sleep(10)
+        try:
+            client.get_graph(graphIdentifier=graph_id)
+        except ClientError as e:
+            if _is_not_found(e):
+                break
+    else:
+        projection_service.update(
+            projection_id,
+            status="failed",
+            error="Timeout waiting for graph deletion",
+        )
+        return
+    _mark_archived(projection_id)
+
+
 @router.post(
     "/{projection_id}/delete-graph",
     summary="Delete associated graph and archive projection",
     status_code=202,
 )
 def delete_projection_graph(projection_id: str, background_tasks: BackgroundTasks):
-    """Delete the Neptune graph in background, then mark projection as archived."""
+    """Delete the Neptune graph in background, then mark projection as archived.
+
+    If the graph no longer exists, there is nothing to delete: archive right away.
+    """
     p = _get_projection_or_404(projection_id)
     if not p.graph_id:
         raise HTTPException(
@@ -272,9 +378,16 @@ def delete_projection_graph(projection_id: str, background_tasks: BackgroundTask
     if p.status == "deleting":
         raise HTTPException(status_code=409, detail="Already deleting")
 
-    # Prefix guard: only delete graphs managed by this tool
     client = ClientFactory().neptune()
-    resp = get_graph_or_exception(client, p.graph_id)
+    try:
+        resp = client.get_graph(graphIdentifier=p.graph_id)
+    except ClientError as e:
+        if not _is_not_found(e):
+            raise
+        _mark_archived(projection_id)
+        return {"id": p.id, "status": "archived"}
+
+    # Prefix guard: only delete graphs managed by this tool
     assert_managed_graph(resp.get("name"))
 
     projection_service.update(
@@ -283,42 +396,7 @@ def delete_projection_graph(projection_id: str, background_tasks: BackgroundTask
         step="graph_delete",
         step_label="Deleting graph",
     )
-
-    async def _delete_graph():
-        client = ClientFactory().neptune()
-        try:
-            client.delete_graph(graphIdentifier=p.graph_id, skipSnapshot=True)
-        except ClientError as e:
-            if e.response["Error"]["Code"] != "ResourceNotFoundException":
-                projection_service.update(
-                    projection_id, status="failed", error=sanitize_error_message(str(e))
-                )
-                return
-        # Poll until gone
-        for _ in range(60):
-            await asyncio.sleep(10)
-            try:
-                client.get_graph(graphIdentifier=p.graph_id)
-            except ClientError:
-                break
-        else:
-            projection_service.update(
-                projection_id,
-                status="failed",
-                error="Timeout waiting for graph deletion",
-            )
-            return
-        projection_service.update(
-            projection_id,
-            status="archived",
-            graph_id=None,
-            graph_endpoint=None,
-            step=None,
-            step_label=None,
-            progress=0,
-        )
-
-    background_tasks.add_task(_delete_graph)
+    background_tasks.add_task(_delete_graph, projection_id, p.graph_id)
     return {"id": p.id, "status": "deleting"}
 
 

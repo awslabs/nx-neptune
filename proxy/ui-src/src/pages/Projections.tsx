@@ -1,7 +1,16 @@
 import { useEffect, useState, useRef } from "react";
 import { useSearchParams, NavLink } from "react-router";
 import { projection, metadata, projectApi, graphActions, type Projection, type Project, type Inflight, type QueriesResponse } from "../api";
-import { Card, Button, RefreshButton, ProgressBar } from "../components/ui";
+import { Card, Button, IconButton, SectionToggle, RefreshButton, ProgressBar, ErrorAlert, Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../components/ui";
+import { AlertAction, AlertTitle } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
+import { useConfirm } from "../components/confirm";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import {
   TRANSIENT_POLL_MS,
   graphActionBlockedReason,
@@ -22,8 +31,6 @@ export function Projections() {
   const [actionStates, setActionStates] = useState<Record<string, { actions: string[]; inflight: Inflight | null }>>({});
   const [alerts, setAlerts] = useState<{ graphId: string; graphName: string; message: string }[]>([]);
   const [archivedOpen, setArchivedOpen] = useState(false);
-  const [exportDropdownOpen, setExportDropdownOpen] = useState(false);
-  const exportDropdownRef = useRef<HTMLDivElement>(null);
   const inFlight = useRef(false);
   const navigate = useNavigate();
   const filterProjectId = searchParams.get("project");
@@ -120,8 +127,13 @@ export function Projections() {
     }
   }, [selected?.graph_id, graphStatuses]);
 
+  const confirm = useConfirm();
+
   async function performGraphAction(graphId: string, action: string, graphName: string) {
-    if (action === "stop" && !confirm(`Stop graph ${graphName}? It will become unavailable until restarted.`)) return;
+    if (
+      action === "stop" &&
+      !(await confirm({ title: `Stop graph ${graphName}?`, description: "It will become unavailable until restarted.", confirmLabel: "Stop" }))
+    ) return;
     try {
       await graphActions.perform(graphId, action);
       load();
@@ -131,7 +143,7 @@ export function Projections() {
   }
 
   async function archiveProjection(sessionId: string, name: string) {
-    if (!confirm(`Delete graph for "${name}"? The projection config will be preserved.`)) return;
+    if (!(await confirm({ title: `Delete graph for "${name}"?`, description: "The projection config will be preserved.", confirmLabel: "Delete graph", destructive: true }))) return;
     try {
       await projection.deleteGraph(sessionId);
       load();
@@ -142,7 +154,7 @@ export function Projections() {
   }
 
   async function purgeProjection(sessionId: string, name: string) {
-    if (!confirm(`Delete projection "${name}"? This cannot be undone.`)) return;
+    if (!(await confirm({ title: `Delete projection "${name}"?`, description: "This cannot be undone.", confirmLabel: "Delete", destructive: true }))) return;
     try {
       await projection.delete(sessionId);
       if (selected?.id === sessionId) setSelected(null);
@@ -162,17 +174,6 @@ export function Projections() {
   const hasTransient = [...graphStatuses.values()].some(s =>
     ["STOPPING", "STARTING", "DELETING", "CREATING"].includes(s)
   );
-
-  // Close export dropdown on click outside
-  useEffect(() => {
-    function handleClick(e: MouseEvent) {
-      if (exportDropdownRef.current && !exportDropdownRef.current.contains(e.target as Node)) {
-        setExportDropdownOpen(false);
-      }
-    }
-    document.addEventListener("mousedown", handleClick);
-    return () => document.removeEventListener("mousedown", handleClick);
-  }, []);
 
   useEffect(() => {
     if (!hasTransient) return;
@@ -210,20 +211,15 @@ export function Projections() {
           <h1 className="text-lg font-semibold">{projectName ? `${projectName} — Projections` : "Projections"}</h1>
           <div className="flex items-center gap-2">
             {filterProjectId && (
-              <div className="relative" ref={exportDropdownRef}>
-                <button
-                  onClick={() => setExportDropdownOpen(!exportDropdownOpen)}
-                  className="inline-flex items-center gap-1 rounded-md border border-gray-300 bg-white px-3 py-1.5 text-sm font-medium text-gray-700 shadow-sm hover:bg-gray-50"
-                  title="Export project"
-                >
-                  <Download className="h-3.5 w-3.5" /> Export
-                </button>
-                {exportDropdownOpen && (
-                  <div className="absolute right-0 z-10 mt-1 w-40 rounded-md border border-gray-200 bg-white py-1 shadow-lg">
-                    <button
-                      className="block w-full px-4 py-2 text-left text-sm text-gray-700 hover:bg-gray-100"
-                      onClick={async () => {
-                        setExportDropdownOpen(false);
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button variant="secondary" size="default" className="shadow-sm" title="Export project">
+                    <Download className="h-3.5 w-3.5" /> Export
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end">
+                    <DropdownMenuItem
+                      onSelect={async () => {
                         try {
                           const data = await projectApi.export(filterProjectId);
                           const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
@@ -239,50 +235,50 @@ export function Projections() {
                       }}
                     >
                       Download
-                    </button>
-                  </div>
-                )}
-              </div>
+                    </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
             )}
-            <NavLink
-              to={filterProjectId ? `/import?project=${filterProjectId}&t=${Date.now()}` : "/import"}
-              className="inline-flex items-center gap-1 rounded-md border border-gray-300 bg-white px-3 py-1.5 text-sm font-medium text-gray-700 shadow-sm hover:bg-gray-50"
-            >+ New</NavLink>
+            {filterProjectId && projects.has(filterProjectId) && (
+              <Button asChild variant="secondary" size="default" className="shadow-sm">
+                <NavLink to={`/import?project=${filterProjectId}&t=${Date.now()}`}>+ New</NavLink>
+              </Button>
+            )}
             <RefreshButton onClick={load} />
           </div>
         </div>
 
       {/* Error Alerts */}
       {alerts.map((alert) => (
-        <div key={alert.graphId} className="flex items-start gap-3 rounded-lg border border-red-200 bg-red-50 p-3">
-          <AlertTriangle className="mt-0.5 h-4 w-4 flex-shrink-0 text-red-600" />
-          <div className="flex-1 text-sm">
-            <p className="font-medium text-red-800">Action failed on {alert.graphName}</p>
-            <p className="text-red-700">{alert.message}</p>
-          </div>
-          <button onClick={() => dismissAlert(alert.graphId)} className="text-red-400 hover:text-red-600">
-            <X className="h-4 w-4" />
-          </button>
-        </div>
+        <ErrorAlert key={alert.graphId} className="gap-x-3 p-3">
+          <AlertTriangle />
+          <AlertTitle className="text-red-800">Action failed on {alert.graphName}</AlertTitle>
+          <p className="col-start-2">{alert.message}</p>
+          <AlertAction className="top-3 right-3">
+            <IconButton tone="destructive" onClick={() => dismissAlert(alert.graphId)} aria-label="Dismiss" title="Dismiss" className="text-destructive/60 hover:bg-transparent">
+              <X />
+            </IconButton>
+          </AlertAction>
+        </ErrorAlert>
       ))}
 
         {/* Active Projections */}
         <Card className="overflow-hidden p-0">
-          <table className="w-full text-left text-sm">
-            <thead className="border-b bg-gray-50">
-              <tr>
-                <th className="px-4 py-3 font-medium">Name</th>
-                <th className="px-4 py-3 font-medium">Project</th>
-                <th className="px-4 py-3 font-medium">Import Status</th>
-                <th className="px-4 py-3 font-medium">Progress</th>
-                <th className="px-4 py-3 font-medium">Created</th>
-                <th className="px-4 py-3 font-medium">Graph Status</th>
-                <th className="px-4 py-3 font-medium">Actions</th>
-              </tr>
-            </thead>
-            <tbody>
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Name</TableHead>
+                <TableHead>Project</TableHead>
+                <TableHead>Import Status</TableHead>
+                <TableHead>Progress</TableHead>
+                <TableHead>Created</TableHead>
+                <TableHead>Graph Status</TableHead>
+                <TableHead>Actions</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
               {active.length === 0 ? (
-                <tr><td colSpan={7} className="px-4 py-6 text-center text-sm text-gray-500">No active projections</td></tr>
+                <TableRow><TableCell colSpan={7} className="px-4 py-6 text-center text-sm text-gray-500">No active projections</TableCell></TableRow>
               ) : active.map((s) => {
                 const graphStatus = s.graph_id ? graphStatuses.get(s.graph_id) : undefined;
                 const state = s.graph_id ? actionStates[s.graph_id] : undefined;
@@ -307,35 +303,35 @@ export function Projections() {
                 const deleteGraphBlocked = reasonFor("delete-graph");
 
                 return (
-                <tr
+                <TableRow
                   key={s.id}
-                  className={`cursor-pointer border-b last:border-0 hover:bg-gray-50 ${selected?.id === s.id ? "bg-blue-50" : ""}`}
+                  className={`cursor-pointer hover:bg-gray-50 ${selected?.id === s.id ? "bg-blue-50" : ""}`}
                   onClick={() => setSelected(s)}
                   onDoubleClick={() => navigate(`/import?projection=${s.id}`)}
                 >
-                  <td className="px-4 py-3 font-medium">{s.graph_name || s.id.slice(0, 8)}</td>
-                  <td className="px-4 py-3 text-gray-600">{s.project_id ? projects.get(s.project_id)?.name || "—" : "—"}</td>
-                  <td className="px-4 py-3">
-                    <span className={`inline-flex rounded-full px-2 py-0.5 text-xs font-medium ${statusStyle(s.status)}`}>{s.status}</span>
-                  </td>
-                  <td className="px-4 py-3">
+                  <TableCell className="font-medium">{s.graph_name || s.id.slice(0, 8)}</TableCell>
+                  <TableCell className="text-gray-600">{s.project_id ? projects.get(s.project_id)?.name || "—" : "—"}</TableCell>
+                  <TableCell>
+                    <Badge variant="secondary" className={statusStyle(s.status)}>{s.status}</Badge>
+                  </TableCell>
+                  <TableCell>
                     <ProgressBar
                       value={s.progress}
                       label={s.step_label || s.step || undefined}
                       compact
                     />
-                  </td>
-                  <td className="px-4 py-3 text-gray-500">{new Date(s.created_at).toLocaleString()}</td>
-                  <td className="px-4 py-3">
+                  </TableCell>
+                  <TableCell className="text-gray-500">{new Date(s.created_at).toLocaleString()}</TableCell>
+                  <TableCell>
                     {graphStatus ? (
-                      <span className={`inline-flex rounded-full px-2 py-0.5 text-xs font-medium ${graphStatusStyle(graphStatus)}`}>{graphStatus.toLowerCase()}</span>
+                      <Badge variant="secondary" className={graphStatusStyle(graphStatus)}>{graphStatus.toLowerCase()}</Badge>
                     ) : <span className="text-gray-400">—</span>}
-                  </td>
-                  <td className="px-4 py-3">
+                  </TableCell>
+                  <TableCell>
                     <div className="flex gap-1">
                       {/* Graph Explorer */}
-                      <button
-                        className="rounded p-1 text-gray-400 hover:bg-gray-100 hover:text-blue-600 disabled:opacity-30 disabled:hover:bg-transparent"
+                      <IconButton
+                        tone="primary"
                         disabled={exploreBlocked !== null}
                         aria-label="Open in Graph Explorer"
                         title={exploreBlocked || "Open in Graph Explorer"}
@@ -353,114 +349,119 @@ export function Projections() {
                           window.open(`${geBase}/#/connect?${params}`, "_blank");
                         }}
                       >
-                        <ExternalLink className="h-4 w-4" />
-                      </button>
+                        <ExternalLink />
+                      </IconButton>
 
                       {/* Stop */}
-                      <button
-                        className="rounded p-1 text-gray-400 hover:bg-gray-100 hover:text-amber-600 disabled:opacity-30 disabled:hover:bg-transparent"
+                      <IconButton
+                        tone="warning"
                         disabled={stopBlocked !== null}
                         aria-label="Stop graph"
                         title={stopBlocked || "Stop graph"}
                         onClick={(e) => { e.stopPropagation(); performGraphAction(s.graph_id!, "stop", s.graph_name || s.graph_id!); }}
                       >
-                        <Square className="h-4 w-4" />
-                      </button>
+                        <Square />
+                      </IconButton>
 
                       {/* Start */}
-                      <button
-                        className="rounded p-1 text-gray-400 hover:bg-gray-100 hover:text-green-600 disabled:opacity-30 disabled:hover:bg-transparent"
+                      <IconButton
+                        tone="success"
                         disabled={startBlocked !== null}
                         aria-label="Start graph"
                         title={startBlocked || "Start graph"}
                         onClick={(e) => { e.stopPropagation(); performGraphAction(s.graph_id!, "start", s.graph_name || s.graph_id!); }}
                       >
-                        <Play className="h-4 w-4" />
-                      </button>
+                        <Play />
+                      </IconButton>
 
                       {/* Delete: X to discard draft, Trash2 to delete graph */}
                       {s.status === "draft" ? (
-                        <button
-                          className="rounded p-1 text-gray-400 hover:bg-gray-100 hover:text-red-600"
+                        <IconButton
+                          tone="destructive"
+                          aria-label="Discard draft"
                           title="Discard draft"
                           onClick={(e) => { e.stopPropagation(); purgeProjection(s.id, s.graph_name || s.id.slice(0, 8)); }}
                         >
-                          <X className="h-4 w-4" />
-                        </button>
+                          <X />
+                        </IconButton>
                       ) : (
-                        <button
-                          className="rounded p-1 text-gray-400 hover:bg-gray-100 hover:text-red-600 disabled:opacity-30 disabled:hover:bg-transparent"
+                        <IconButton
+                          tone="destructive"
                           disabled={deleteGraphBlocked !== null}
                           aria-label="Delete graph (archive projection)"
                           title={deleteGraphBlocked || "Delete graph (archive projection)"}
                           onClick={(e) => { e.stopPropagation(); archiveProjection(s.id, s.graph_name || s.id.slice(0, 8)); }}
                         >
-                          <Trash2 className="h-4 w-4" />
-                        </button>
+                          <Trash2 />
+                        </IconButton>
                       )}
                     </div>
-                  </td>
-                </tr>
+                  </TableCell>
+                </TableRow>
                 );
               })}
-            </tbody>
-          </table>
+            </TableBody>
+          </Table>
         </Card>
 
         {/* Archived Projections (collapsible) */}
         <div>
-          <button
-            className="flex items-center gap-1 text-sm font-medium text-gray-600 hover:text-gray-900"
+          <Button
+            variant="ghost"
+            size="sm"
+            className="-ml-2 text-sm text-muted-foreground hover:text-foreground aria-expanded:bg-transparent"
             onClick={() => setArchivedOpen(!archivedOpen)}
+            aria-expanded={archivedOpen}
           >
             {archivedOpen ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
             Archived ({archived.length})
-          </button>
+          </Button>
 
           {archivedOpen && (
             <Card className="mt-2 overflow-hidden p-0">
-              <table className="w-full text-left text-sm">
-                <thead className="border-b bg-gray-50">
-                  <tr>
-                    <th className="px-4 py-3 font-medium">Name</th>
-                    <th className="px-4 py-3 font-medium">Project</th>
-                    <th className="px-4 py-3 font-medium">Import Status</th>
-                    <th className="px-4 py-3 font-medium">Progress</th>
-                    <th className="px-4 py-3 font-medium">Created</th>
-                    <th className="px-4 py-3 font-medium">Graph Status</th>
-                    <th className="px-4 py-3 font-medium">Actions</th>
-                  </tr>
-                </thead>
-                <tbody>
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Name</TableHead>
+                    <TableHead>Project</TableHead>
+                    <TableHead>Import Status</TableHead>
+                    <TableHead>Progress</TableHead>
+                    <TableHead>Created</TableHead>
+                    <TableHead>Graph Status</TableHead>
+                    <TableHead>Actions</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
                   {archived.length === 0 ? (
-                    <tr><td colSpan={7} className="px-4 py-6 text-center text-sm text-gray-500">No archived projections</td></tr>
+                    <TableRow><TableCell colSpan={7} className="px-4 py-6 text-center text-sm text-gray-500">No archived projections</TableCell></TableRow>
                   ) : archived.map((s) => (
-                    <tr
+                    <TableRow
                       key={s.id}
-                      className={`cursor-pointer border-b last:border-0 hover:bg-gray-50 ${selected?.id === s.id ? "bg-blue-50" : ""}`}
+                      className={`cursor-pointer hover:bg-gray-50 ${selected?.id === s.id ? "bg-blue-50" : ""}`}
                       onClick={() => setSelected(s)}
                       onDoubleClick={() => navigate(`/import?projection=${s.id}`)}
                     >
-                      <td className="px-4 py-3 font-medium text-gray-500">{s.graph_name || s.id.slice(0, 8)}</td>
-                      <td className="px-4 py-3 text-gray-500">{s.project_id ? projects.get(s.project_id)?.name || "—" : "—"}</td>
-                      <td className="px-4 py-3">
-                        <span className="inline-flex rounded-full bg-gray-100 px-2 py-0.5 text-xs font-medium text-gray-600">archived</span>
-                      </td>
-                      <td className="px-4 py-3 text-gray-400">—</td>
-                      <td className="px-4 py-3 text-gray-500">{new Date(s.created_at).toLocaleString()}</td>
-                      <td className="px-4 py-3"><span className="text-gray-400">—</span></td>
-                      <td className="px-4 py-3">
-                        <button
-                          className="rounded-md border border-red-200 px-2 py-1 text-xs font-medium text-red-600 hover:bg-red-50 hover:border-red-300"
+                      <TableCell className="font-medium text-gray-500">{s.graph_name || s.id.slice(0, 8)}</TableCell>
+                      <TableCell className="text-gray-500">{s.project_id ? projects.get(s.project_id)?.name || "—" : "—"}</TableCell>
+                      <TableCell>
+                        <Badge variant="secondary" className="bg-gray-100 text-gray-600">archived</Badge>
+                      </TableCell>
+                      <TableCell className="text-gray-400">—</TableCell>
+                      <TableCell className="text-gray-500">{new Date(s.created_at).toLocaleString()}</TableCell>
+                      <TableCell><span className="text-gray-400">—</span></TableCell>
+                      <TableCell>
+                        <Button
+                          variant="destructive"
+                          size="xs"
                           onClick={(e) => { e.stopPropagation(); purgeProjection(s.id, s.graph_name || s.id.slice(0, 8)); }}
                         >
                           Delete projection job
-                        </button>
-                      </td>
-                    </tr>
+                        </Button>
+                      </TableCell>
+                    </TableRow>
                   ))}
-                </tbody>
-              </table>
+                </TableBody>
+              </Table>
             </Card>
           )}
         </div>
@@ -471,7 +472,7 @@ export function Projections() {
         <Card className="w-80 shrink-0 space-y-3 self-start">
           <div className="flex items-center justify-between">
             <h2 className="text-sm font-semibold">{selected.graph_name || selected.id.slice(0, 8)}</h2>
-            <button onClick={() => setSelected(null)} className="text-gray-400 hover:text-gray-600"><X className="h-4 w-4" /></button>
+            <IconButton onClick={() => setSelected(null)} aria-label="Close details" title="Close"><X /></IconButton>
           </div>
           <div className="space-y-2 text-sm">
             {selected.project_id && <div><span className="text-gray-500">Project:</span> {projects.get(selected.project_id)?.name || selected.project_id}</div>}
@@ -489,9 +490,9 @@ export function Projections() {
             <div><span className="text-gray-500">Graph ID:</span> {selected.graph_id || "—"}</div>
             {selected.graph_id && graphStatuses.get(selected.graph_id) && (
               <div><span className="text-gray-500">Graph Status:</span>{" "}
-                <span className={`inline-flex rounded-full px-2 py-0.5 text-xs font-medium ${graphStatusStyle(graphStatuses.get(selected.graph_id)!)}`}>
+                <Badge variant="secondary" className={graphStatusStyle(graphStatuses.get(selected.graph_id)!)}>
                   {graphStatuses.get(selected.graph_id)!.toLowerCase()}
-                </span>
+                </Badge>
               </div>
             )}
             {summaries.get(selected.id) && (
@@ -563,10 +564,10 @@ export function Projections() {
             </Button>
           )}
           {selected.graph_id && actionStates[selected.graph_id]?.inflight?.error && (
-            <div className="flex items-start gap-2 rounded border border-red-200 bg-red-50 p-2 text-xs text-red-700">
-              <AlertTriangle className="mt-0.5 h-3 w-3 flex-shrink-0" />
+            <ErrorAlert className="gap-x-2 rounded p-2 text-xs">
+              <AlertTriangle className="size-3" />
               <span>{actionStates[selected.graph_id]!.inflight!.error}</span>
-            </div>
+            </ErrorAlert>
           )}
         </Card>
       )}

@@ -10,6 +10,13 @@ from nx_neptune_proxy.services.db import connection, get_connection
 from nx_neptune_proxy.services.project_store import store as project_store
 
 
+@pytest.fixture(autouse=True)
+def _graph_prefix(monkeypatch):
+    """Pin the graph prefix, so tests do not depend on the user's shell."""
+    monkeypatch.setenv("GRAPH_PREFIX", "nxp-")
+    monkeypatch.setattr("nx_neptune_proxy.config._settings", None)
+
+
 @pytest.fixture
 def client():
     transport = ASGITransport(app=app)

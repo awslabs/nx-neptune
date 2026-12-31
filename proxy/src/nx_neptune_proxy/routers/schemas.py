@@ -17,6 +17,10 @@ GRAPH_NAME_MIN_LENGTH = 3
 GRAPH_NAME_MAX_LENGTH = 63
 GRAPH_NAME_PATTERN = r"^[A-Za-z0-9][A-Za-z0-9_-]{2,62}$"
 
+# Neptune Analytics VectorSearchConfiguration.dimension range.
+VECTOR_DIMENSION_MIN = 1
+VECTOR_DIMENSION_MAX = 65536
+
 
 # --- Metadata responses ---
 
@@ -76,6 +80,12 @@ class ProjectionCreate(BaseModel):
         pattern=GRAPH_NAME_PATTERN,
     )
     graph_memory_gb: int = 16
+    vector_dimension: Optional[int] = Field(
+        default=None,
+        ge=VECTOR_DIMENSION_MIN,
+        le=VECTOR_DIMENSION_MAX,
+        description="Embedding dimension for vector search. Omit or null for a graph without vector search.",
+    )
     s3_staging_bucket: Optional[str] = None
     project_id: str
 
@@ -91,6 +101,12 @@ class ProjectionUpdate(BaseModel):
         pattern=GRAPH_NAME_PATTERN,
     )
     graph_memory_gb: Optional[int] = None
+    vector_dimension: Optional[int] = Field(
+        default=None,
+        ge=VECTOR_DIMENSION_MIN,
+        le=VECTOR_DIMENSION_MAX,
+        description="Embedding dimension for vector search. Omit or null for a graph without vector search.",
+    )
     s3_staging_bucket: Optional[str] = None
 
 
@@ -148,6 +164,7 @@ class ProjectionResponse(BaseModel):
     graph_id: Optional[str] = None
     graph_endpoint: Optional[str] = None
     graph_memory_gb: int
+    vector_dimension: Optional[int] = None
     s3_staging_bucket: Optional[str] = None
     project_id: Optional[str] = None
     step: Optional[str] = None
@@ -181,6 +198,12 @@ class ProjectionExport(BaseModel):
         description="Neptune Analytics graph name suffix (prefix is added automatically)",
     )
     graph_memory_gb: int = Field(16, description="Graph memory allocation in GB")
+    vector_dimension: Optional[int] = Field(
+        default=None,
+        ge=VECTOR_DIMENSION_MIN,
+        le=VECTOR_DIMENSION_MAX,
+        description="Embedding dimension for vector search. Omit or null for a graph without vector search.",
+    )
     s3_staging_bucket: Optional[str] = Field(
         None,
         description="S3 bucket path for staging Athena results (e.g. s3://bucket/prefix)",
@@ -211,6 +234,7 @@ class ProjectionExport(BaseModel):
             database=pr.database,
             graph_name=pr.graph_name,
             graph_memory_gb=pr.graph_memory_gb,
+            vector_dimension=pr.vector_dimension,
             s3_staging_bucket=pr.s3_staging_bucket,
             node_queries=node_queries or [],
             edge_queries=edge_queries or [],

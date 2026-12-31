@@ -222,6 +222,19 @@ export async function createMockApi(page: Page, overrides: Partial<MockState> = 
       if (state.executeError) return json(route, { message: state.executeError }, 500);
       return json(route, { message: "started" });
     }
+    // Delete the graph. Like the proxy: a graph that no longer exists is archived
+    // at once; a graph that exists goes to "deleting".
+    if (method === "POST" && (m = path.match(/^\/projection\/([^/]+)\/delete-graph$/))) {
+      const found = state.projections.find((p) => p.id === m![1]);
+      if (!found) return json(route, { detail: "Projection not found" }, 404);
+      if (state.graphs.some((g) => g.id === found.graph_id)) {
+        found.status = "deleting";
+        return json(route, { id: found.id, status: "deleting" }, 202);
+      }
+      found.status = "archived";
+      delete found.graph_id;
+      return json(route, { id: found.id, status: "archived" }, 202);
+    }
     if (method === "GET" && /^\/projection\/[^/]+\/status$/.test(path)) {
       const i = Math.min(statusCalls++, state.statusSequence.length - 1);
       return json(route, state.statusSequence[i]);

@@ -1,7 +1,7 @@
-import { useEffect, useState, useCallback, useRef } from "react";
+import { useEffect, useMemo, useState, useCallback, useRef } from "react";
 import { useSearchParams } from "react-router";
 import { metadata, projection, projectApi, type Projection, type ProjectionStatus, type Project, type NodeQueryInput, type EdgeQueryInput } from "../api";
-import { Button, Select, ProgressBar, Card, RefreshButton } from "../components/ui";
+import { SearchSelect, TextInput, TextArea, Button, IconButton, SectionToggle, Select, ProgressBar, Card, RefreshButton, ErrorAlert, Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../components/ui";
 import { executeBlockedReason, previewBlockedReason } from "../util/blocked";
 import { Play, CheckCircle, Eye, Wand2, ChevronRight, Plus, Trash2, AlertTriangle, Info } from "lucide-react";
 
@@ -44,6 +44,18 @@ function graphNameError(name: string, prefix: string | null): string | null {
   return null;
 }
 
+// Neptune Analytics accepts a vector search dimension from 1 to 65536.
+const VECTOR_DIMENSION_MAX = 65536;
+
+function vectorDimensionProblem(text: string): string | null {
+  const t = text.trim();
+  if (!t) return null;
+  if (!/^\d+$/.test(t)) return "Enter a whole number, or leave blank.";
+  const n = Number(t);
+  if (n < 1 || n > VECTOR_DIMENSION_MAX) return `Must be between 1 and ${VECTOR_DIMENSION_MAX}.`;
+  return null;
+}
+
 export function Import() {
   const [searchParams] = useSearchParams();
 
@@ -51,6 +63,10 @@ export function Import() {
   const [catalogs, setCatalogs] = useState<{ name: string; status: string }[]>([]);
   const [databases, setDatabases] = useState<string[]>([]);
   const [buckets, setBuckets] = useState<string[]>([]);
+  const [bucketsLoading, setBucketsLoading] = useState(true);
+  const [bucketsError, setBucketsError] = useState<string | null>(null);
+  // Built once per list, not on every render: the list can be long.
+  const bucketItems = useMemo(() => buckets.map((b) => `s3://${b}/`), [buckets]);
   const [sessionSizes, setSessionSizes] = useState<number[]>([]);
   // Shown until the proxy reports the sizes it supports, and kept if it cannot.
   const [memorySizes, setMemorySizes] = useState<number[]>(DEFAULT_MEMORY_SIZES);
@@ -66,6 +82,8 @@ export function Import() {
   const [database, setDatabase] = useState("");
   const [propertyGraph, setPropertyGraph] = useState("");
   const [pgqOpen, setPgqOpen] = useState(true);
+  // Optional settings stay collapsed unless one is already set.
+  const [optionalOpen, setOptionalOpen] = useState(false);
   const [nodeEdgeOpen, setNodeEdgeOpen] = useState(false);
   const [translateValidated, setTranslateValidated] = useState(false);
   const [translateError, setTranslateError] = useState<string | null>(null);
@@ -73,6 +91,16 @@ export function Import() {
   const [graphName, setGraphName] = useState("");
   const [graphPrefix, setGraphPrefix] = useState<string | null>(null);
   const [graphMemoryGb, setGraphMemoryGb] = useState(16);
+  // Embedding dimension for vector search, as typed. Blank means no vector search.
+  const [vectorDimension, setVectorDimension] = useState("");
+  const vectorDimensionError = vectorDimensionProblem(vectorDimension);
+  // What is saved: null for blank, the number when valid. An invalid entry keeps
+  // the last saved value (undefined leaves the field unchanged on update).
+  const vectorDimensionValue: number | null | undefined = !vectorDimension.trim()
+    ? null
+    : vectorDimensionError
+      ? undefined
+      : Number(vectorDimension);
 
   // --- Multi-query state ---
   const [nodeQueries, setNodeQueries] = useState<UiNodeQuery[]>([{ sql: "" }]);
@@ -91,13 +119,19 @@ export function Import() {
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState<string | null>(null);
 
+  // The vector dimension is fixed when a graph is created, so lock it once one exists.
+  const hasGraph = !!projectionsList.find((p) => p.id === currentId)?.graph_id;
+
   const graphNameMax = graphNameMaxLength(graphPrefix);
   const graphNameErrorText = graphNameError(graphName, graphPrefix);
 
   // --- Load metadata ---
   useEffect(() => {
     metadata.catalogs().then((d) => setCatalogs(d.catalogs));
-    metadata.buckets().then((d) => setBuckets(d.buckets));
+    metadata.buckets()
+      .then((d) => setBuckets(d.buckets))
+      .catch((e) => setBucketsError(`Could not load buckets: ${e.message}`))
+      .finally(() => setBucketsLoading(false));
     metadata.config().then((c) => {
       setGraphPrefix(c.graph_prefix);
       // An older proxy does not send the size lists; keep the defaults then.
@@ -161,6 +195,8 @@ export function Import() {
     setBucket("");
     setGraphName("");
     setGraphMemoryGb(16);
+    setVectorDimension("");
+    setOptionalOpen(false);
   }
 
   async function loadProjections() {
@@ -185,6 +221,7 @@ export function Import() {
       s3_staging_bucket: bucket,
       graph_name: graphName || undefined,
       graph_memory_gb: graphMemoryGb,
+      vector_dimension: vectorDimensionValue,
       project_id: projectId || undefined,
     };
 
@@ -206,7 +243,7 @@ export function Import() {
         projection.update(currentId, data);
       }, 1000);
     }
-  }, [catalog, database, propertyGraph, bucket, graphName, graphMemoryGb, projectId]);
+  }, [catalog, database, propertyGraph, bucket, graphName, graphMemoryGb, vectorDimensionValue, projectId]);
 
   async function ensureProjection(): Promise<string> {
     if (!projectId) {
@@ -219,6 +256,7 @@ export function Import() {
       s3_staging_bucket: bucket,
       graph_name: graphName || undefined,
       graph_memory_gb: graphMemoryGb,
+      vector_dimension: vectorDimensionValue,
       project_id: projectId || undefined,
     };
     if (currentId) {
@@ -243,6 +281,8 @@ export function Import() {
     if (p.s3_staging_bucket) setBucket(p.s3_staging_bucket);
     if (p.graph_name) setGraphName(p.graph_name);
     if (p.graph_memory_gb) setGraphMemoryGb(p.graph_memory_gb);
+    setVectorDimension(p.vector_dimension ? String(p.vector_dimension) : "");
+    if (p.vector_dimension) setOptionalOpen(true);
     setChecks([]);
     setTranslateError(null);
     setPreview(null);
@@ -421,6 +461,11 @@ export function Import() {
       setChecks(missing);
       return;
     }
+    if (vectorDimensionError) {
+      setOptionalOpen(true);
+      setError(`Vector Dimension: ${vectorDimensionError}`);
+      return;
+    }
     setLoading("execute");
     try {
       const id = await ensureProjection();
@@ -441,6 +486,8 @@ export function Import() {
         clearInterval(interval);
         setPolling(false);
         if (s.error) setError(s.error);
+        // Reload so the list shows the new graph_id, which locks Vector Dimension.
+        loadProjections();
       }
     }, 5000);
   }, []);
@@ -523,6 +570,8 @@ export function Import() {
                 if (s.database) setDatabase(s.database);
                 if (s.s3_staging_bucket) setBucket(s.s3_staging_bucket);
                 if (s.graph_memory_gb) setGraphMemoryGb(s.graph_memory_gb);
+                setVectorDimension(s.vector_dimension ? String(s.vector_dimension) : "");
+                if (s.vector_dimension) setOptionalOpen(true);
                 // Load queries from source projection
                 projection.getQueries(s.id).then((res) => {
                   if (res.node_queries.length > 0) setNodeQueries(res.node_queries.map((q) => ({ sql: q.sql })));
@@ -543,24 +592,38 @@ export function Import() {
                 {catalogs.map((c) => <option key={c.name} value={c.name}>{c.name}</option>)}
               </Select>
             </label>
-            <label className="space-y-1">
-              <span className="text-sm font-medium text-gray-700">Database</span>
-              <Select value={database} onChange={(e) => setDatabase(e.target.value)} disabled={dbLoading} aria-invalid={!!dbError} aria-describedby="database-error">
-                <option value="">{dbLoading ? "Loading..." : "Select database..."}</option>
-                {databases.map((db) => <option key={db} value={db}>{db}</option>)}
-              </Select>
+            <div className="space-y-1">
+              <label htmlFor="database" className="block text-sm font-medium text-gray-700">Database</label>
+              <SearchSelect
+                id="database"
+                value={database}
+                onValueChange={setDatabase}
+                items={databases}
+                placeholder={dbLoading ? "Loading..." : "Select database..."}
+                disabled={dbLoading}
+                aria-invalid={!!dbError}
+                aria-describedby="database-error"
+              />
               <span id="database-error" className="text-xs text-red-600" aria-live="polite">{dbError}</span>
-            </label>
+            </div>
           </div>
 
           <div className="grid grid-cols-3 gap-4">
-            <label className="space-y-1">
-              <span className="text-sm font-medium text-gray-700">S3 Staging Bucket</span>
-              <Select value={bucket} onChange={(e) => setBucket(e.target.value)}>
-                <option value="">Select bucket...</option>
-                {buckets.map((b) => <option key={b} value={`s3://${b}/`}>s3://{b}/</option>)}
-              </Select>
-            </label>
+            <div className="space-y-1">
+              <label htmlFor="staging-bucket" className="block text-sm font-medium text-gray-700">S3 Staging Bucket</label>
+              <SearchSelect
+                id="staging-bucket"
+                value={bucket}
+                onValueChange={setBucket}
+                items={bucketItems}
+                placeholder={bucketsLoading ? "Loading..." : "Select bucket..."}
+                disabled={bucketsLoading}
+                emptyText={buckets.length === 0 ? "No buckets found" : "No matches"}
+                aria-invalid={!!bucketsError}
+                aria-describedby="bucket-error"
+              />
+              <span id="bucket-error" className="text-xs text-red-600" aria-live="polite">{bucketsError}</span>
+            </div>
             <label className="space-y-1">
               <span className="flex items-center gap-1 text-sm font-medium text-gray-700">
                 Memory (NCU)
@@ -589,8 +652,7 @@ export function Import() {
             </label>
             <label className="space-y-1">
               <span className="text-sm font-medium text-gray-700">Graph Name</span>
-              <input
-                className={`w-full rounded-md border px-3 py-2 text-sm shadow-sm focus:ring-1 ${graphNameErrorText ? "border-red-500 focus:border-red-500 focus:ring-red-500" : "border-gray-300 focus:border-blue-500 focus:ring-blue-500"}`}
+              <TextInput
                 placeholder="my-graph"
                 value={graphName}
                 onChange={(e) => setGraphName(e.target.value)}
@@ -607,6 +669,32 @@ export function Import() {
               </span>
             </label>
           </div>
+          {/* Optional configuration (collapsed by default) */}
+          <div className="rounded-md border border-gray-200">
+            <SectionToggle onClick={() => setOptionalOpen((o) => !o)} aria-expanded={optionalOpen}>
+              <ChevronRight className={`h-4 w-4 transition-transform ${optionalOpen ? "rotate-90" : ""}`} />
+              Optional Configuration
+            </SectionToggle>
+            {optionalOpen && (
+              <div className="space-y-4 border-t border-gray-200 p-3">
+                <label className="block space-y-1">
+                  <span className="text-sm font-medium text-gray-700">Vector Dimension</span>
+                  <TextInput
+                    inputMode="numeric"
+                    placeholder="None"
+                    value={vectorDimension}
+                    onChange={(e) => setVectorDimension(e.target.value)}
+                    disabled={hasGraph}
+                    aria-invalid={!!vectorDimensionError}
+                    aria-describedby="vector-dimension-help"
+                  />
+                  <span id="vector-dimension-help" className={`block text-xs ${vectorDimensionError ? "text-red-600" : "text-gray-500"}`} aria-live="polite">
+                    {vectorDimensionError ?? (hasGraph ? "Locked: this projection already has a graph. Delete the graph to change it." : "Length of the embedding:vector column. Leave blank for no vector search. Set when the graph is created.")}
+                  </span>
+                </label>
+              </div>
+            )}
+          </div>
           <div>
             <Button variant="secondary" onClick={handleValidate} disabled={!!loading}><CheckCircle className="h-4 w-4" /> {loading === "validate" ? "Validating..." : "Validate Resources"}</Button>
             {renderChecks("resources")}
@@ -620,20 +708,16 @@ export function Import() {
           <p className="text-sm text-gray-600">Start a graph projection from a data lake using Athena. Define the projection with PGQ, which translates to Athena SQL, OR write Athena SQL directly. Validate the SQL queries against the selected catalog and database before executing running the projection.</p>
           {/* PGQ generator (optional, collapsible) */}
           <div className="rounded-md border border-gray-200">
-            <button
-              type="button"
-              onClick={() => setPgqOpen((o) => !o)}
-              className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm font-medium text-gray-700 hover:bg-gray-50"
-            >
+            <SectionToggle onClick={() => setPgqOpen((o) => !o)} aria-expanded={pgqOpen}>
               <ChevronRight className={`h-4 w-4 transition-transform ${pgqOpen ? "rotate-90" : ""}`} />
               Property Graph Schema (PGQ)
-              <span className="font-normal text-gray-400">optional</span>
-            </button>
+              <span className="font-normal text-muted-foreground">optional</span>
+            </SectionToggle>
             {pgqOpen && (
               <div className="space-y-2 border-t border-gray-200 p-3">
                 <p className="text-xs text-gray-500">Define the graph with a <em>PGQ (property graph query)</em> statement beginning with <code>CREATE PROPERTY GRAPH</code>. <em>Translate and Validate SQL Queries</em> translates it into node and edge SQL queries and validates the SQL against the selected catalog and database.</p>
-                <textarea
-                  className="w-full rounded-md border border-gray-300 px-3 py-2 text-sm font-mono shadow-sm focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
+                <TextArea
+                  className="font-mono"
                   rows={10}
                   placeholder={"CREATE PROPERTY GRAPH g\n  VERTEX TABLES (\n    accounts AS account KEY (id) LABEL account PROPERTIES (name)\n  )\n  EDGE TABLES (\n    transfers SOURCE (src) REFERENCES account\n              DESTINATION (dst) REFERENCES account\n              LABEL transfer PROPERTIES (amount)\n  )"}
                   value={propertyGraph}
@@ -648,21 +732,17 @@ export function Import() {
                   </span>
                 )}
                 {translateError && (
-                  <div role="alert" data-testid="import-error" className="rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-700">{translateError}</div>
+                  <ErrorAlert data-testid="import-error" className="rounded-md p-3">{translateError}</ErrorAlert>
                 )}
               </div>
             )}
           </div>
 
           <div className="rounded-md border border-gray-200">
-            <button
-              type="button"
-              onClick={() => setNodeEdgeOpen((o) => !o)}
-              className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm font-medium text-gray-700 hover:bg-gray-50"
-            >
+            <SectionToggle onClick={() => setNodeEdgeOpen((o) => !o)} aria-expanded={nodeEdgeOpen}>
               <ChevronRight className={`h-4 w-4 transition-transform ${nodeEdgeOpen ? "rotate-90" : ""}`} />
               Athena SQL (node &amp; edge queries)
-            </button>
+            </SectionToggle>
             {nodeEdgeOpen && (
               <div className="space-y-5 border-t border-gray-200 p-3">
                 <p className="text-xs text-gray-500">These queries are imported as written. Validate after making changes.</p>
@@ -670,9 +750,9 @@ export function Import() {
                 <div className="space-y-3">
                   <div className="flex items-center justify-between">
                     <h2 className="text-sm font-semibold">Node Queries</h2>
-                    <button onClick={addNodeQuery} className="flex items-center gap-1 text-xs text-blue-600 hover:text-blue-800">
+                    <Button variant="link" size="xs" className="h-auto p-0" onClick={addNodeQuery} aria-label="Add node query">
                       <Plus className="h-3 w-3" /> Add
-                    </button>
+                    </Button>
                   </div>
                   <div className="max-h-72 space-y-3 overflow-y-auto pr-1">
                     {nodeQueries.map((nq, i) => (
@@ -682,13 +762,14 @@ export function Import() {
                             Node {i + 1}{nq.failed && " — failed validation"}
                           </span>
                           {nodeQueries.length > 1 && (
-                            <button onClick={() => removeNodeQuery(i)} className="text-gray-400 hover:text-red-600">
-                              <Trash2 className="h-3 w-3" />
-                            </button>
+                            <IconButton tone="destructive" className="size-5 [&_svg:not([class*='size-'])]:size-3" onClick={() => removeNodeQuery(i)} aria-label="Remove node query" title="Remove">
+                              <Trash2 />
+                            </IconButton>
                           )}
                         </div>
-                        <textarea
-                          className="w-full px-3 py-2 text-sm font-mono border-0 focus:ring-0 resize-y"
+                        <TextArea
+                          // Sits inside the query card, which draws the edge.
+                          className="resize-y rounded-none border-0 font-mono shadow-none focus-visible:ring-0"
                           rows={3}
                           placeholder="SELECT id AS &quot;~id&quot;, 'Label' AS &quot;~label&quot;, col1 FROM table"
                           value={nq.sql}
@@ -704,9 +785,9 @@ export function Import() {
                 <div className="space-y-3">
                   <div className="flex items-center justify-between">
                     <h2 className="text-sm font-semibold">Edge Queries</h2>
-                    <button onClick={addEdgeQuery} className="flex items-center gap-1 text-xs text-blue-600 hover:text-blue-800">
+                    <Button variant="link" size="xs" className="h-auto p-0" onClick={addEdgeQuery} aria-label="Add edge query">
                       <Plus className="h-3 w-3" /> Add
-                    </button>
+                    </Button>
                   </div>
                   <div className="max-h-72 space-y-3 overflow-y-auto pr-1">
                     {edgeQueries.map((eq, i) => (
@@ -716,13 +797,14 @@ export function Import() {
                             Edge {i + 1}{eq.failed && " — failed validation"}
                           </span>
                           {edgeQueries.length > 1 && (
-                            <button onClick={() => removeEdgeQuery(i)} className="text-gray-400 hover:text-red-600">
-                              <Trash2 className="h-3 w-3" />
-                            </button>
+                            <IconButton tone="destructive" className="size-5 [&_svg:not([class*='size-'])]:size-3" onClick={() => removeEdgeQuery(i)} aria-label="Remove edge query" title="Remove">
+                              <Trash2 />
+                            </IconButton>
                           )}
                         </div>
-                        <textarea
-                          className="w-full px-3 py-2 text-sm font-mono border-0 focus:ring-0 resize-y"
+                        <TextArea
+                          // Sits inside the query card, which draws the edge.
+                          className="resize-y rounded-none border-0 font-mono shadow-none focus-visible:ring-0"
                           rows={3}
                           placeholder="SELECT id AS &quot;~id&quot;, src AS &quot;~from&quot;, dst AS &quot;~to&quot;, 'Label' AS &quot;~label&quot; FROM table"
                           value={eq.sql}
@@ -787,18 +869,19 @@ export function Import() {
               <Card key={i}>
                 <h2 className="mb-2 text-sm font-medium">{isNode ? `Node ${i + 1}` : `Edge ${i - activeNodeCount + 1}`} Preview</h2>
                 <div className="overflow-auto">
-                  <table className="w-full text-left text-sm">
-                    <thead className="border-b bg-gray-50">
-                      <tr>{result.columns.map((col) => <th key={col} className="px-3 py-2 font-medium">{col}</th>)}</tr>
-                    </thead>
-                    <tbody>
+                  <Table>
+                    <TableHeader>
+                      <TableRow>{result.columns.map((col) => <TableHead key={col} className="px-3 py-2">{col}</TableHead>)}</TableRow>
+                    </TableHeader>
+                    <TableBody>
                       {result.rows.map((row, ri) => (
-                        <tr key={ri} className="border-b last:border-0">
-                          {row.map((cell, ci) => <td key={ci} className="px-3 py-2">{cell}</td>)}
-                        </tr>
+                        <TableRow key={ri}>
+                          {/* One line per cell: a long value (a description, an embedding) would otherwise make its row very tall. The full value shows on hover. */}
+                          {row.map((cell, ci) => <TableCell key={ci} title={cell} className="max-w-xs overflow-hidden px-3 py-2 text-ellipsis whitespace-nowrap">{cell}</TableCell>)}
+                        </TableRow>
                       ))}
-                    </tbody>
-                  </table>
+                    </TableBody>
+                  </Table>
                 </div>
               </Card>
             );
@@ -824,7 +907,7 @@ export function Import() {
 
       {/* Error */}
       {error && (
-        <div role="alert" data-testid="import-error" className="rounded-md border border-red-200 bg-red-50 p-4 text-sm text-red-700">{error}</div>
+        <ErrorAlert data-testid="import-error" className="rounded-md p-4">{error}</ErrorAlert>
       )}
     </div>
   );

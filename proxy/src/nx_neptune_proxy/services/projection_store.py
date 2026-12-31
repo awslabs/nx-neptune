@@ -20,6 +20,7 @@ _FIELDS = [
     "property_graph",
     "graph_name",
     "graph_memory_gb",
+    "vector_dimension",
     "s3_staging_bucket",
     "graph_id",
     "graph_endpoint",
@@ -45,6 +46,8 @@ class Projection:
     property_graph: Optional[str] = None
     graph_name: Optional[str] = None
     graph_memory_gb: int = 16
+    # Vector search dimension for embeddings; None creates a graph without vector search.
+    vector_dimension: Optional[int] = None
     s3_staging_bucket: Optional[str] = None
     graph_id: Optional[str] = None
     graph_endpoint: Optional[str] = None
@@ -66,6 +69,7 @@ class ProjectionStore:
         property_graph: Optional[str] = None,
         graph_name: Optional[str] = None,
         graph_memory_gb: int = 16,
+        vector_dimension: Optional[int] = None,
         s3_staging_bucket: Optional[str] = None,
         project_id: Optional[str] = None,
     ) -> Projection:
@@ -79,6 +83,7 @@ class ProjectionStore:
             property_graph=property_graph,
             graph_name=graph_name,
             graph_memory_gb=graph_memory_gb,
+            vector_dimension=vector_dimension,
             s3_staging_bucket=s3_staging_bucket,
             project_id=project_id,
         )
@@ -123,6 +128,7 @@ class ProjectionStore:
         "property_graph",
         "graph_name",
         "graph_memory_gb",
+        "vector_dimension",
         "s3_staging_bucket",
         "graph_id",
         "graph_endpoint",
@@ -172,6 +178,7 @@ class ProjectionStore:
             property_graph=row["property_graph"],
             graph_name=row["graph_name"],
             graph_memory_gb=row["graph_memory_gb"] or 16,
+            vector_dimension=row["vector_dimension"],
             s3_staging_bucket=row["s3_staging_bucket"],
             graph_id=row["graph_id"],
             graph_endpoint=row["graph_endpoint"],

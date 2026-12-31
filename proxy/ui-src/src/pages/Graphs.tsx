@@ -1,6 +1,9 @@
 import { useEffect, useState, useCallback, useRef } from "react";
 import { metadata, graphActions, Inflight } from "../api";
-import { Card, RefreshButton } from "../components/ui";
+import { Card, RefreshButton, ErrorAlert, IconButton, Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../components/ui";
+import { AlertAction, AlertTitle } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
+import { useConfirm } from "../components/confirm";
 import {
   TRANSIENT_POLL_MS,
   graphActionBlockedReason,
@@ -109,9 +112,17 @@ export function Graphs() {
     return () => clearInterval(interval);
   }, [hasTransient, load]);
 
+  const confirm = useConfirm();
+
   async function performAction(graphId: string, action: string, graphName: string) {
-    if (action === "delete" && !confirm(`Delete graph ${graphName}? This cannot be undone.`)) return;
-    if (action === "stop" && !confirm(`Stop graph ${graphName}? It will become unavailable until restarted.`)) return;
+    if (
+      action === "delete" &&
+      !(await confirm({ title: `Delete graph ${graphName}?`, description: "This cannot be undone.", confirmLabel: "Delete", destructive: true }))
+    ) return;
+    if (
+      action === "stop" &&
+      !(await confirm({ title: `Stop graph ${graphName}?`, description: "It will become unavailable until restarted.", confirmLabel: "Stop" }))
+    ) return;
 
     try {
       await graphActions.perform(graphId, action);
@@ -161,16 +172,16 @@ export function Graphs() {
 
       {/* Error Alerts */}
       {alerts.map((alert) => (
-        <div key={alert.graphId} className="flex items-start gap-3 rounded-lg border border-red-200 bg-red-50 p-3">
-          <AlertTriangle className="mt-0.5 h-4 w-4 flex-shrink-0 text-red-600" />
-          <div className="flex-1 text-sm">
-            <p className="font-medium text-red-800">Action failed on {alert.graphName}</p>
-            <p className="text-red-700">{alert.message}</p>
-          </div>
-          <button onClick={() => dismissAlert(alert.graphId)} className="text-red-400 hover:text-red-600">
-            <X className="h-4 w-4" />
-          </button>
-        </div>
+        <ErrorAlert key={alert.graphId} className="gap-x-3 p-3">
+          <AlertTriangle />
+          <AlertTitle className="text-red-800">Action failed on {alert.graphName}</AlertTitle>
+          <p className="col-start-2">{alert.message}</p>
+          <AlertAction className="top-3 right-3">
+            <IconButton tone="destructive" onClick={() => dismissAlert(alert.graphId)} aria-label="Dismiss" title="Dismiss" className="text-destructive/60 hover:bg-transparent">
+              <X />
+            </IconButton>
+          </AlertAction>
+        </ErrorAlert>
       ))}
 
       {loadError && graphs.length === 0 ? (
@@ -189,18 +200,18 @@ export function Graphs() {
         <p className="text-sm text-gray-500">No graphs found in this region.</p>
       ) : (
         <Card className="overflow-hidden p-0">
-          <table className="w-full text-left text-sm">
-            <thead className="border-b bg-gray-50">
-              <tr>
-                <th className="px-4 py-3 font-medium">Name</th>
-                <th className="px-4 py-3 font-medium">ID</th>
-                <th className="px-4 py-3 font-medium">Nodes</th>
-                <th className="px-4 py-3 font-medium">Edges</th>
-                <th className="px-4 py-3 font-medium">Status</th>
-                <th className="px-4 py-3 font-medium">Actions</th>
-              </tr>
-            </thead>
-            <tbody>
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Name</TableHead>
+                <TableHead>ID</TableHead>
+                <TableHead>Nodes</TableHead>
+                <TableHead>Edges</TableHead>
+                <TableHead>Status</TableHead>
+                <TableHead>Actions</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
               {graphs.map((g) => {
                 const s = summaries[g.id];
                 const state = actionStates[g.id];
@@ -222,21 +233,21 @@ export function Graphs() {
                 const deleteBlocked = reasonFor("delete");
 
                 return (
-                  <tr key={g.id} className="border-b last:border-0">
-                    <td className="px-4 py-3 font-medium">{g.name}</td>
-                    <td className="px-4 py-3 font-mono text-xs text-gray-600">{g.id}</td>
-                    <td className="px-4 py-3">{s ? s.numNodes.toLocaleString() : "—"}</td>
-                    <td className="px-4 py-3">{s ? s.numEdges.toLocaleString() : "—"}</td>
-                    <td className="px-4 py-3">
-                      <span className={`inline-flex rounded-full px-2 py-0.5 text-xs font-medium ${statusStyle(g.status)}`}>
+                  <TableRow key={g.id}>
+                    <TableCell className="font-medium">{g.name}</TableCell>
+                    <TableCell className="font-mono text-xs text-gray-600">{g.id}</TableCell>
+                    <TableCell>{s ? s.numNodes.toLocaleString() : "—"}</TableCell>
+                    <TableCell>{s ? s.numEdges.toLocaleString() : "—"}</TableCell>
+                    <TableCell>
+                      <Badge variant="secondary" className={statusStyle(g.status)}>
                         {g.status}
-                      </span>
-                    </td>
-                    <td className="px-4 py-3">
+                      </Badge>
+                    </TableCell>
+                    <TableCell>
                       <div className="flex gap-1">
                         {/* Graph Explorer */}
-                        <button
-                          className="rounded p-1 text-gray-400 hover:bg-gray-100 hover:text-blue-600 disabled:opacity-30 disabled:hover:bg-transparent"
+                        <IconButton
+                          tone="primary"
                           disabled={exploreBlocked !== null}
                           aria-label="Open in Graph Explorer"
                           title={exploreBlocked || "Open in Graph Explorer"}
@@ -253,48 +264,48 @@ export function Graphs() {
                             window.open(`${geBase}/#/connect?${params}`, "_blank");
                           }}
                         >
-                          <ExternalLink className="h-4 w-4" />
-                        </button>
+                          <ExternalLink />
+                        </IconButton>
 
                         {/* Stop */}
-                        <button
-                          className="rounded p-1 text-gray-400 hover:bg-gray-100 hover:text-amber-600 disabled:opacity-30 disabled:hover:bg-transparent"
+                        <IconButton
+                          tone="warning"
                           disabled={stopBlocked !== null}
                           aria-label="Stop graph"
                           title={stopBlocked || "Stop graph"}
                           onClick={() => performAction(g.id, "stop", g.name)}
                         >
-                          <Square className="h-4 w-4" />
-                        </button>
+                          <Square />
+                        </IconButton>
 
                         {/* Start */}
-                        <button
-                          className="rounded p-1 text-gray-400 hover:bg-gray-100 hover:text-green-600 disabled:opacity-30 disabled:hover:bg-transparent"
+                        <IconButton
+                          tone="success"
                           disabled={startBlocked !== null}
                           aria-label="Start graph"
                           title={startBlocked || "Start graph"}
                           onClick={() => performAction(g.id, "start", g.name)}
                         >
-                          <Play className="h-4 w-4" />
-                        </button>
+                          <Play />
+                        </IconButton>
 
                         {/* Delete */}
-                        <button
-                          className="rounded p-1 text-gray-400 hover:bg-gray-100 hover:text-red-600 disabled:opacity-30 disabled:hover:bg-transparent"
+                        <IconButton
+                          tone="destructive"
                           disabled={deleteBlocked !== null}
                           aria-label="Delete graph"
                           title={deleteBlocked || "Delete graph"}
                           onClick={() => performAction(g.id, "delete", g.name)}
                         >
-                          <Trash2 className="h-4 w-4" />
-                        </button>
+                          <Trash2 />
+                        </IconButton>
                       </div>
-                    </td>
-                  </tr>
+                    </TableCell>
+                  </TableRow>
                 );
               })}
-            </tbody>
-          </table>
+            </TableBody>
+          </Table>
         </Card>
       )}
     </div>

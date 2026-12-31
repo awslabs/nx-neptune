@@ -25,6 +25,7 @@ const api = {
   status: vi.fn(),
   projects: vi.fn(),
   execute: vi.fn(),
+  preview: vi.fn(),
 };
 
 // A STABLE tuple, deliberately. Returning `new URLSearchParams()` from the mock
@@ -32,7 +33,7 @@ const api = {
 // `[searchParams]` re-runs forever — the real `useSearchParams` returns a stable
 // reference. That loop is what produced the "update not wrapped in act(...)"
 // warnings, and it made a bare `act()` after mount hang.
-const SEARCH_PARAMS: [URLSearchParams, () => void] = [
+let SEARCH_PARAMS: [URLSearchParams, () => void] = [
   new URLSearchParams('?projection=p-1'),
   () => {},
 ];
@@ -57,7 +58,7 @@ vi.mock("../api", () => ({
     status: (...a: unknown[]) => api.status(...a),
     create: vi.fn(),
     execute: (...a: unknown[]) => api.execute(...a),
-    preview: vi.fn(),
+    preview: (...a: unknown[]) => api.preview(...a),
     translate: vi.fn(),
     validate: vi.fn(),
     validateQuery: vi.fn(),
@@ -164,4 +165,201 @@ describe("Import action reasons", () => {
   // at the call site is invisible to every test here. An attempt to drive
   // Execute and assert mid-import did not reach a polling state in jsdom and
   // was removed rather than left passing vacuously.
+});
+
+describe("Import preview table", () => {
+  it("keeps a long value whole, on one line, with the full value on hover", async () => {
+    // The cell is cut with "..." by CSS only, so its text must stay complete.
+    const long = "word ".repeat(200).trim();
+    api.getQueries.mockResolvedValue({
+      node_queries: [{ id: "n1", sql: "SELECT 1", position: 0 }],
+      edge_queries: [],
+    });
+    api.preview.mockResolvedValue({
+      results: [{ columns: ["~id", "description"], rows: [["1", long]] }],
+    });
+
+    await renderImport();
+    const preview = await waitFor(() => screen.getByRole("button", { name: /Preview/ }));
+    await waitFor(() => expect(preview).toBeEnabled());
+    await userEvent.click(preview);
+
+    const cell = await screen.findByTitle(long);
+    expect(cell).toHaveTextContent(long);
+    expect(cell).toHaveClass("whitespace-nowrap", "text-ellipsis");
+  });
+});
+
+describe("Import vector dimension", () => {
+  // Resolve the projection the page loads, with the given overrides.
+  function loadProjection(overrides: Record<string, unknown> = {}) {
+    const p = { ...PROJECTION, ...overrides };
+    api.list.mockResolvedValue([p]);
+    api.get.mockResolvedValue(p);
+    api.update.mockResolvedValue(p);
+    api.status.mockResolvedValue(p);
+  }
+
+  // The field sits in a collapsed "Optional Configuration" section. Open it
+  // unless it opened itself (a saved dimension opens it).
+  async function field() {
+    const toggle = await waitFor(() =>
+      screen.getByRole("button", { name: /Optional Configuration/ }),
+    );
+    if (toggle.getAttribute("aria-expanded") !== "true") {
+      await userEvent.click(toggle);
+    }
+    return waitFor(() => screen.getByLabelText(/Vector Dimension/));
+  }
+
+  beforeEach(() => {
+    Object.values(api).forEach((m) => m.mockReset());
+    api.config.mockResolvedValue({ graph_prefix: "nxp-", region: "us-west-2" });
+    api.catalogs.mockResolvedValue({
+      catalogs: [{ name: "AwsDataCatalog", status: "ACTIVE" }],
+    });
+    api.databases.mockResolvedValue({ databases: ["db"] });
+    api.buckets.mockResolvedValue({ buckets: ["bucket"] });
+    api.projects.mockResolvedValue([{ id: "proj-1", name: "P", status: "active" }]);
+    api.saveQueries.mockResolvedValue({});
+    api.getQueries.mockResolvedValue({ node_queries: [], edge_queries: [] });
+    loadProjection();
+  });
+
+  it("keeps the field hidden until Optional Configuration is opened", async () => {
+    await renderImport();
+
+    const toggle = await waitFor(() =>
+      screen.getByRole("button", { name: /Optional Configuration/ }),
+    );
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByLabelText(/Vector Dimension/)).not.toBeInTheDocument();
+  });
+
+  it("opens Optional Configuration by itself when a dimension is saved", async () => {
+    loadProjection({ vector_dimension: 1536 });
+
+    await renderImport();
+
+    await waitFor(() =>
+      expect(screen.getByLabelText(/Vector Dimension/)).toHaveValue("1536"),
+    );
+  });
+
+  it("clears the dimension when the form is reset for a new import", async () => {
+    loadProjection({ vector_dimension: 1536 });
+    const initial = SEARCH_PARAMS;
+    try {
+      const { rerender } = await renderImport();
+      await waitFor(() =>
+        expect(screen.getByLabelText(/Vector Dimension/)).toHaveValue("1536"),
+      );
+
+      // Start a new import: a project, no projection.
+      SEARCH_PARAMS = [new URLSearchParams("?project=proj-1"), () => {}];
+      const { Import } = await import("./Import");
+      rerender(<Import />);
+      await settleRequests();
+
+      const toggle = screen.getByRole("button", { name: /Optional Configuration/ });
+      expect(toggle).toHaveAttribute("aria-expanded", "false");
+      await userEvent.click(toggle);
+      expect(screen.getByLabelText(/Vector Dimension/)).toHaveValue("");
+    } finally {
+      SEARCH_PARAMS = initial;
+    }
+  });
+
+  it("clears Database and S3 Staging Bucket when the form is reset for a new import", async () => {
+    // Both are searchable selects (comboboxes) that show the page's own state,
+    // so a reset must take them back to their placeholders, not keep the old pick.
+    loadProjection({ database: "db", s3_staging_bucket: "s3://bucket/" });
+    const initial = SEARCH_PARAMS;
+    try {
+      const { rerender } = await renderImport();
+      const database = () => screen.getByRole("combobox", { name: "Database" });
+      const bucket = () => screen.getByRole("combobox", { name: "S3 Staging Bucket" });
+      await waitFor(() => expect(database()).toHaveValue("db"));
+      await waitFor(() => expect(bucket()).toHaveValue("s3://bucket/"));
+
+      // Start a new import: a project, no projection.
+      SEARCH_PARAMS = [new URLSearchParams("?project=proj-1"), () => {}];
+      const { Import } = await import("./Import");
+      rerender(<Import />);
+      await settleRequests();
+
+      await waitFor(() => expect(database()).toHaveValue(""));
+      expect(database()).toHaveAttribute("placeholder", "Select database...");
+      expect(bucket()).toHaveValue("");
+      expect(bucket()).toHaveAttribute("placeholder", "Select bucket...");
+    } finally {
+      SEARCH_PARAMS = initial;
+    }
+  });
+
+  it("is empty and editable when the projection has no vector dimension", async () => {
+    await renderImport();
+
+    const input = await field();
+    expect(input).toHaveValue("");
+    expect(input).toBeEnabled();
+  });
+
+  it("shows the saved dimension", async () => {
+    loadProjection({ vector_dimension: 1536 });
+
+    await renderImport();
+
+    await waitFor(async () => expect(await field()).toHaveValue("1536"));
+  });
+
+  it.each([
+    ["0", /between 1 and 65536/],
+    ["65537", /between 1 and 65536/],
+    ["abc", /whole number/],
+    ["-5", /whole number/],
+    ["1.5", /whole number/],
+  ])("rejects %s", async (text, message) => {
+    await renderImport();
+
+    const input = await field();
+    await userEvent.type(input, text);
+
+    expect(input).toHaveAttribute("aria-invalid", "true");
+    expect(screen.getByText(message)).toBeInTheDocument();
+  });
+
+  it.each(["1", "1536", "65536"])("accepts %s", async (text) => {
+    await renderImport();
+
+    const input = await field();
+    await userEvent.type(input, text);
+
+    expect(input).toHaveAttribute("aria-invalid", "false");
+  });
+
+  it("blocks Execute and names the field when the value is invalid", async () => {
+    api.getQueries.mockResolvedValue({
+      node_queries: [{ id: "n1", sql: "SELECT 1", position: 0 }],
+      edge_queries: [],
+    });
+    await renderImport();
+
+    await userEvent.type(await field(), "0");
+    await userEvent.click(screen.getByRole("button", { name: /Execute/ }));
+
+    expect(await screen.findByText(/Vector Dimension: Must be between/)).toBeInTheDocument();
+    expect(api.execute).not.toHaveBeenCalled();
+  });
+
+  it("locks the field once the projection has a graph", async () => {
+    loadProjection({ graph_id: "g-abc", vector_dimension: 1536, status: "complete" });
+
+    await renderImport();
+
+    const input = await field();
+    await waitFor(() => expect(input).toBeDisabled());
+    expect(input).toHaveValue("1536");
+    expect(screen.getByText(/already has a graph/)).toBeInTheDocument();
+  });
 });

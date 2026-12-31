@@ -2,7 +2,9 @@ import { describe, expect, it, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
-import { ProgressBar, RefreshButton } from "./ui";
+import { useState } from "react";
+
+import { ErrorAlert, ProgressBar, RefreshButton, SearchSelect } from "./ui";
 
 describe("RefreshButton", () => {
   it("has an accessible name", () => {
@@ -98,7 +100,75 @@ describe("ProgressBar", () => {
   it("caps the fill at 100% when handed more", () => {
     const { container } = render(<ProgressBar value={150} />);
 
-    const fill = container.querySelector<HTMLElement>("[style]");
-    expect(fill?.style.width).toBe("100%");
+    // shadcn's Progress fills by sliding the indicator: full is translateX(0%).
+    const fill = container.querySelector<HTMLElement>('[data-slot="progress-indicator"]');
+    expect(fill?.style.transform).toBe("translateX(0%)");
+  });
+});
+
+describe("ErrorAlert", () => {
+  it("is announced as an alert with its text", () => {
+    // Screen readers read a role="alert" box as soon as it appears.
+    render(<ErrorAlert>boom</ErrorAlert>);
+
+    expect(screen.getByRole("alert")).toHaveTextContent("boom");
+  });
+
+  it("passes props through, such as the test id Import relies on", () => {
+    render(<ErrorAlert data-testid="import-error">boom</ErrorAlert>);
+
+    expect(screen.getByTestId("import-error")).toHaveAttribute("role", "alert");
+  });
+});
+
+describe("SearchSelect", () => {
+  // A controlled host, like the Import page: the value is the page's state.
+  function Host({ items, initial = "", emptyText }: { items: string[]; initial?: string; emptyText?: string }) {
+    const [value, setValue] = useState(initial);
+    return (
+      <>
+        <label htmlFor="pick">Database</label>
+        <SearchSelect id="pick" value={value} onValueChange={setValue} items={items} emptyText={emptyText} />
+      </>
+    );
+  }
+
+  it("is named by its visible label", () => {
+    render(<Host items={["a"]} />);
+
+    expect(screen.getByRole("combobox", { name: "Database" })).toBeInTheDocument();
+  });
+
+  it("filters on a partial name, ignoring case", async () => {
+    render(<Host items={["Finance", "sales", "finance_archive"]} />);
+    await userEvent.type(screen.getByRole("combobox", { name: "Database" }), "FIN");
+
+    const names = (await screen.findAllByRole("option")).map((o) => o.textContent);
+    expect(names).toEqual(["Finance", "finance_archive"]);
+  });
+
+  it("empties the field when cleared", async () => {
+    render(<Host items={["sales"]} initial="sales" />);
+    const input = screen.getByRole("combobox", { name: "Database" });
+    expect(input).toHaveValue("sales");
+
+    await userEvent.click(screen.getByRole("button", { name: /clear/i }));
+
+    expect(input).toHaveValue("");
+  });
+
+  it("shows the given empty text when there is nothing to pick", async () => {
+    render(<Host items={[]} emptyText="No buckets found" />);
+    await userEvent.click(screen.getByRole("combobox", { name: "Database" }));
+
+    expect(await screen.findByText("No buckets found")).toBeInTheDocument();
+  });
+
+  it("draws at most 100 options at once", async () => {
+    const many = Array.from({ length: 150 }, (_, i) => `bucket-${i}`);
+    render(<Host items={many} />);
+    await userEvent.click(screen.getByRole("combobox", { name: "Database" }));
+
+    expect(await screen.findAllByRole("option")).toHaveLength(100);
   });
 });
