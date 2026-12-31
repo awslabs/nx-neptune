@@ -160,6 +160,11 @@ cfn-deploy:       ## Deploy the CloudFormation stack (default us-west-2) with a 
 cfn-teardown:     ## Tear down the CloudFormation stack (default us-west-2) and empty its buckets.
 	./cloudformation-templates/teardown.sh $(CFN_STACK_NAME) $(CFN_REGION)
 
+# Template behaviour tests: they import into and reset a graph, so they stay out of integ-test.
+.PHONY: deployment-test
+deployment-test:  ## Run deployment/template behaviour tests against a deployed stack (resets a graph).
+	$(ENV_PREFIX)pytest -v -l -rA --tb=short deployment_test/
+
 .PHONY: watch
 watch:            ## Run tests on every change.
 	ls **/**.py | entr $(ENV_PREFIX)pytest -s -vvv -l --tb=long --maxfail=1 tests/

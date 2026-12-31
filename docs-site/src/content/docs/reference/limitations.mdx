@@ -11,6 +11,7 @@ title: Known Considerations
 
 - **Athena dependency** — data lake projections require Athena; query execution time depends on data volume
 - **Full graph refresh** — each import projects a fresh graph from your data lake queries, so no ETL pipeline is needed to keep the graph in sync
+- **Import roles cannot carry `aws:Source*` trust conditions** — with them, imports fail with `The S3 arn … is inaccessible or your role does not have access to it`. The CloudFormation template ships a minimal unconditioned `ImportRole`. See #763 and the import-role requirements under Getting Started.
 
 ## Connectors
 
