@@ -11,6 +11,7 @@ from nx_neptune_proxy.config import get_settings
 from nx_neptune_proxy.services.projection_service import projection_service
 from nx_neptune_proxy.services.projection_store import Projection, store
 from nx_neptune_proxy.utils.sanitize import sanitize_error_message
+from nx_neptune_proxy.utils.step_timer import StepTimer
 
 logger = logging.getLogger(__name__)
 
@@ -60,6 +61,9 @@ async def run_pipeline(projection: Projection) -> None:
     graph_name = f"{get_settings().graph_prefix}{projection.graph_name}"
     s3_location = projection.s3_staging_bucket.rstrip("/") + f"/{projection.id}/"  # type: ignore[union-attr]  # noqa: E501
 
+    timer = StepTimer()
+    step = "graph_creation"
+
     try:
         projection_service.update(projection.id, status="importing")
 
@@ -107,6 +111,7 @@ async def run_pipeline(projection: Projection) -> None:
             # Reuse existing graph (retry scenario) — reset data
             graph = existing
             _record_graph(projection.id, graph.graph_id)
+            step = "graph_reset"
             _update(
                 projection.id,
                 step="graph_reset",
@@ -120,8 +125,10 @@ async def run_pipeline(projection: Projection) -> None:
                 config=_graph_config(projection),
                 on_created=partial(_record_graph, projection.id),
             )
+        timer.add_step(step)
 
         # Step 2: Athena query + CSV import
+        step = "athena_import"
         _update(
             projection.id,
             step="athena_import",
@@ -137,6 +144,7 @@ async def run_pipeline(projection: Projection) -> None:
             database=projection.database,
             remove_buckets=True,
         )
+        timer.add_step(step)
         _update(
             projection.id, step="athena_import", label="Import complete", progress=90
         )
@@ -144,9 +152,11 @@ async def run_pipeline(projection: Projection) -> None:
         # Step 3: Done
         _update(projection.id, step="ready", label="Graph ready", progress=100)
         projection_service.update(projection.id, status="complete")
+        logger.info("Projection %s pipeline complete:\n%s", projection.id, timer)
 
     except Exception as e:
-        logger.exception("Pipeline failed")
+        timer.add_step(f"{step} (failed)")
+        logger.exception("Projection %s pipeline failed:\n%s", projection.id, timer)
         if hasattr(e, "response"):
             err = e.response.get("Error", {})
             error_msg = f"{err.get('Code', 'Error')}: {err.get('Message', str(e))}"
